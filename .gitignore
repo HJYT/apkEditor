@@ -1,0 +1,17 @@
+.vs/
+.idea/
+*.user
+*.suo
+bin/
+obj/
+engine/build/
+engine/.gradle/
+engine/.idea/
+*.log
+*.apk
+*.apks
+*.xapk
+*.apkm
+*.obb
+*.aspk
+dist/

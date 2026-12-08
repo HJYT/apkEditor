@@ -1,0 +1,38 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <TargetFramework>net10.0-windows</TargetFramework>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <UseWPF>true</UseWPF>
+    <ApplicationManifest>app.manifest</ApplicationManifest>
+    <RootNamespace>ApkEditor.App</RootNamespace>
+    <AssemblyName>apkEditor</AssemblyName>
+    <Product>apkEditor</Product>
+    <Description>Windows APK toolbox</Description>
+    <NeutralLanguage>zh-Hans</NeutralLanguage>
+    <ApplicationTitle>apkEditor</ApplicationTitle>
+    <Version>1.0.0</Version>
+    <AssemblyVersion>1.0.0.0</AssemblyVersion>
+    <FileVersion>1.0.0.0</FileVersion>
+    <InformationalVersion>1.0.0</InformationalVersion>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\ApkEditor.Core\ApkEditor.Core.csproj" />
+    <PackageReference Include="AvalonEdit" Version="6.3.1.120" />
+    <PackageReference Include="CommunityToolkit.Mvvm" Version="8.4.0" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <Resource Include="Assets\Smali.xshd" />
+    <Resource Include="Assets\Xml.xshd" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <None Include="..\..\engine\build\libs\apk-engine.jar" Condition="Exists('..\..\engine\build\libs\apk-engine.jar')">
+      <Link>engine\apk-engine.jar</Link>
+      <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
+    </None>
+  </ItemGroup>
+</Project>

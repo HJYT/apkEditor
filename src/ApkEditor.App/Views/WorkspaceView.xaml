@@ -1,0 +1,178 @@
+<UserControl x:Class="ApkEditor.App.Views.WorkspaceView"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+    <Grid>
+        <Grid Visibility="{Binding HasApk, Converter={StaticResource BoolToVisInvert}}">
+            <Border Style="{StaticResource Card}" Margin="8" Padding="0">
+                <Grid>
+                    <Rectangle RadiusX="12" RadiusY="12" Stroke="{StaticResource Brush.Border}"
+                               StrokeDashArray="5 4" StrokeThickness="1" Margin="18"/>
+                    <StackPanel VerticalAlignment="Center" HorizontalAlignment="Center" MaxWidth="460">
+                        <Border Width="56" Height="56" CornerRadius="16" Background="{StaticResource Brush.AccentDim}"
+                                HorizontalAlignment="Center" Margin="0,0,0,18">
+                            <TextBlock Text="&#xE7B8;" FontFamily="{StaticResource Font.Icon}" FontSize="22"
+                                       Foreground="{StaticResource Brush.Accent}"
+                                       HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                        </Border>
+                        <TextBlock Text="打开一个 APK 开始" Style="{StaticResource Title}" HorizontalAlignment="Center"/>
+                        <TextBlock Margin="0,8,0,20" TextAlignment="Center" Style="{StaticResource Body}"
+                                   Text="把 APK 拖进窗口，或点按钮打开。DEX 编辑和一键规则共用这个工作区。"/>
+                        <Button Content="打开 APK" Style="{StaticResource PrimaryButton}"
+                                Command="{Binding OpenCommand}" HorizontalAlignment="Center" MinWidth="132"/>
+                        <ItemsControl Margin="0,28,0,0" ItemsSource="{Binding Recent}">
+                            <ItemsControl.ItemTemplate>
+                                <DataTemplate>
+                                    <Button Style="{StaticResource LinkButton}" Margin="0,4"
+                                            Command="{Binding DataContext.OpenRecentCommand, RelativeSource={RelativeSource AncestorType=UserControl}}"
+                                            CommandParameter="{Binding}"
+                                            Content="{Binding}"/>
+                                </DataTemplate>
+                            </ItemsControl.ItemTemplate>
+                        </ItemsControl>
+                    </StackPanel>
+                </Grid>
+            </Border>
+        </Grid>
+
+        <Grid Visibility="{Binding HasApk, Converter={StaticResource BoolToVis}}">
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="320" MinWidth="240"/>
+                <ColumnDefinition Width="6"/>
+                <ColumnDefinition Width="*"/>
+            </Grid.ColumnDefinitions>
+            <Border Style="{StaticResource Card}" Margin="0,0,4,0" Padding="10">
+                <DockPanel>
+                    <DockPanel DockPanel.Dock="Top" Margin="2,0,2,8">
+                        <TextBlock Text="包内文件" Style="{StaticResource Caption}" VerticalAlignment="Center"/>
+                        <TextBlock DockPanel.Dock="Right" Text="{Binding CurrentPathLabel}"
+                                   Style="{StaticResource Caption}" VerticalAlignment="Center"/>
+                    </DockPanel>
+                    <Border DockPanel.Dock="Top" Background="{StaticResource Brush.Input}" CornerRadius="8"
+                            BorderBrush="{StaticResource Brush.BorderSubtle}" BorderThickness="1" Padding="4,4" Margin="0,0,0,8">
+                        <DockPanel>
+                            <Button DockPanel.Dock="Left" Style="{StaticResource GhostButton}" Padding="8,4" Margin="0,0,6,0"
+                                    Command="{Binding GoUpCommand}" IsEnabled="{Binding CanGoUp}" ToolTip="上级目录">
+                                <TextBlock Text="&#xE74A;" FontFamily="{StaticResource Font.Icon}" FontSize="12"/>
+                            </Button>
+                            <ItemsControl ItemsSource="{Binding PathCrumbs}">
+                                <ItemsControl.ItemsPanel>
+                                    <ItemsPanelTemplate>
+                                        <StackPanel Orientation="Horizontal"/>
+                                    </ItemsPanelTemplate>
+                                </ItemsControl.ItemsPanel>
+                                <ItemsControl.ItemTemplate>
+                                    <DataTemplate>
+                                        <StackPanel Orientation="Horizontal">
+                                            <TextBlock Text="/" Margin="2,0" Foreground="{StaticResource Brush.TextMuted}"
+                                                       VerticalAlignment="Center" FontSize="12"
+                                                       Visibility="{Binding Path, Converter={StaticResource NullToVis}}"/>
+                                            <Button Style="{StaticResource LinkButton}" FontSize="12" Padding="2,0"
+                                                    Command="{Binding DataContext.NavigateToCommand, RelativeSource={RelativeSource AncestorType=UserControl}}"
+                                                    CommandParameter="{Binding Path}"
+                                                    Content="{Binding Title}"/>
+                                        </StackPanel>
+                                    </DataTemplate>
+                                </ItemsControl.ItemTemplate>
+                            </ItemsControl>
+                        </DockPanel>
+                    </Border>
+                    <DockPanel DockPanel.Dock="Top" Margin="8,0,8,6">
+                        <TextBlock DockPanel.Dock="Right" Text="大小" Style="{StaticResource Caption}" Width="72" TextAlignment="Right"/>
+                        <TextBlock Text="名称" Style="{StaticResource Caption}"/>
+                    </DockPanel>
+                    <ListBox ItemsSource="{Binding FolderItems}"
+                             SelectedItem="{Binding SelectedFile}"
+                             ItemContainerStyle="{StaticResource RowItem}"
+                             MouseDoubleClick="OnFolderDoubleClick"
+                             KeyDown="OnFolderKeyDown"
+                             VirtualizingPanel.IsVirtualizing="True">
+                        <ListBox.ItemTemplate>
+                            <DataTemplate>
+                                <DockPanel LastChildFill="True" MinHeight="22">
+                                    <TextBlock Text="{Binding Glyph}" FontFamily="{StaticResource Font.Icon}"
+                                               Foreground="{StaticResource Brush.TextMuted}" Width="18" Margin="0,0,8,0"
+                                               VerticalAlignment="Center"/>
+                                    <TextBlock Text="{Binding SizeLabel}" DockPanel.Dock="Right"
+                                               Foreground="{StaticResource Brush.TextMuted}" FontSize="11" Width="72"
+                                               TextAlignment="Right" VerticalAlignment="Center"/>
+                                    <TextBlock Text="{Binding Name}" Foreground="{StaticResource Brush.Text}" FontSize="12.5"
+                                               TextTrimming="CharacterEllipsis" VerticalAlignment="Center"/>
+                                </DockPanel>
+                            </DataTemplate>
+                        </ListBox.ItemTemplate>
+                    </ListBox>
+                </DockPanel>
+            </Border>
+            <GridSplitter Grid.Column="1"/>
+            <ScrollViewer Grid.Column="2" Margin="4,0,0,0" VerticalScrollBarVisibility="Auto">
+                <StackPanel>
+                    <UniformGrid Columns="3" Margin="0,0,0,12">
+                        <Border Style="{StaticResource Card}" Margin="0,0,8,8">
+                            <StackPanel>
+                                <TextBlock Text="应用" Style="{StaticResource Caption}"/>
+                                <TextBlock Text="{Binding PackageLine}" Foreground="{StaticResource Brush.Text}" FontSize="15" FontWeight="SemiBold" Margin="0,8,0,4" TextWrapping="Wrap"/>
+                                <TextBlock Text="{Binding Apk.PackageName}" Style="{StaticResource Body}"/>
+                            </StackPanel>
+                        </Border>
+                        <Border Style="{StaticResource Card}" Margin="0,0,8,8">
+                            <StackPanel>
+                                <TextBlock Text="版本" Style="{StaticResource Caption}"/>
+                                <TextBlock Text="{Binding VersionLine}" Foreground="{StaticResource Brush.Text}" FontSize="15" FontWeight="SemiBold" Margin="0,8,0,4"/>
+                                <TextBlock Text="{Binding SdkLine}" Style="{StaticResource Body}"/>
+                            </StackPanel>
+                        </Border>
+                        <Border Style="{StaticResource Card}" Margin="0,0,0,8">
+                            <StackPanel>
+                                <TextBlock Text="体积" Style="{StaticResource Caption}"/>
+                                <TextBlock Text="{Binding SizeLine}" Foreground="{StaticResource Brush.Text}" FontSize="15" FontWeight="SemiBold" Margin="0,8,0,4"/>
+                                <TextBlock Text="{Binding FileLine}" Style="{StaticResource Body}"/>
+                            </StackPanel>
+                        </Border>
+                    </UniformGrid>
+                    <Border Style="{StaticResource Card}" Margin="0,0,0,12">
+                        <DockPanel>
+                            <StackPanel DockPanel.Dock="Top" Orientation="Horizontal" Margin="0,0,0,12">
+                                <TextBlock Text="DEX" Style="{StaticResource Caption}" VerticalAlignment="Center"/>
+                                <TextBlock Text="{Binding DexLine}" Margin="12,0,0,0" Style="{StaticResource Body}"/>
+                                <Button Content="进入编辑器" Style="{StaticResource GhostButton}" Margin="16,0,0,0"
+                                        Padding="12,6" Command="{Binding GoDexCommand}"/>
+                            </StackPanel>
+                            <ItemsControl ItemsSource="{Binding Apk.DexFiles}">
+                                <ItemsControl.ItemsPanel>
+                                    <ItemsPanelTemplate>
+                                        <WrapPanel/>
+                                    </ItemsPanelTemplate>
+                                </ItemsControl.ItemsPanel>
+                                <ItemsControl.ItemTemplate>
+                                    <DataTemplate>
+                                        <Border Background="{StaticResource Brush.Elevated}" CornerRadius="8" Padding="12,10" Margin="0,0,8,8"
+                                                BorderBrush="{StaticResource Brush.Border}" BorderThickness="1">
+                                            <StackPanel>
+                                                <TextBlock Text="{Binding Name}" Foreground="{StaticResource Brush.Accent}" FontFamily="{StaticResource Font.Mono}" FontSize="12"/>
+                                                <TextBlock Margin="0,4,0,0" Foreground="{StaticResource Brush.TextSecondary}" FontSize="12">
+                                                    <Run Text="{Binding ClassCount, Mode=OneWay}"/>
+                                                    <Run Text=" 类  ·  API "/>
+                                                    <Run Text="{Binding Api, Mode=OneWay}"/>
+                                                </TextBlock>
+                                            </StackPanel>
+                                        </Border>
+                                    </DataTemplate>
+                                </ItemsControl.ItemTemplate>
+                            </ItemsControl>
+                        </DockPanel>
+                    </Border>
+                    <Border Style="{StaticResource Card}">
+                        <StackPanel>
+                            <TextBlock Text="下一步" Style="{StaticResource Caption}" Margin="0,0,0,10"/>
+                            <TextBlock Style="{StaticResource Body}" Text="左边点 classes.dex 会跳到 DEX 编辑器。已经知道类名和方法名的，直接去「规则」写一条一键改法。签名和导出选项在「设置」里。"/>
+                            <StackPanel Orientation="Horizontal" Margin="0,16,0,0">
+                                <Button Content="一键规则" Style="{StaticResource GhostButton}" Command="{Binding GoRulesCommand}"/>
+                                <Button Content="导出 APK" Style="{StaticResource PrimaryButton}" Margin="10,0,0,0" Command="{Binding ExportCommand}"/>
+                            </StackPanel>
+                        </StackPanel>
+                    </Border>
+                </StackPanel>
+            </ScrollViewer>
+        </Grid>
+    </Grid>
+</UserControl>

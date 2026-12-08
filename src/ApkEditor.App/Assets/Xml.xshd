@@ -1,0 +1,30 @@
+<?xml version="1.0" encoding="utf-8"?>
+<SyntaxDefinition name="XML" xmlns="http://icsharpcode.net/sharpdevelop/syntaxdefinition/2008">
+  <Color name="Comment" foreground="#6B7A88" />
+  <Color name="Tag" foreground="#E2A85C" />
+  <Color name="Attr" foreground="#5EC8B0" />
+  <Color name="String" foreground="#8BC99A" />
+  <Color name="Punct" foreground="#7E8B98" />
+  <RuleSet>
+    <Span color="Comment" multiline="true">
+      <Begin>&lt;!--</Begin>
+      <End>--&gt;</End>
+    </Span>
+    <Span color="Tag">
+      <Begin>&lt;</Begin>
+      <End>&gt;</End>
+      <RuleSet>
+        <Span color="String">
+          <Begin>"</Begin>
+          <End>"</End>
+        </Span>
+        <Span color="String">
+          <Begin>'</Begin>
+          <End>'</End>
+        </Span>
+        <Rule color="Attr">[\w\-:]+(?=\s*=)</Rule>
+        <Rule color="Punct">[=/]</Rule>
+      </RuleSet>
+    </Span>
+  </RuleSet>
+</SyntaxDefinition>

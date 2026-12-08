@@ -1,0 +1,138 @@
+<?xml version="1.0" encoding="utf-8"?>
+<SyntaxDefinition name="Smali" xmlns="http://icsharpcode.net/sharpdevelop/syntaxdefinition/2008">
+  <Color name="Comment" foreground="#6B7A88" />
+  <Color name="String" foreground="#8BC99A" />
+  <Color name="Directive" foreground="#E0A45A" fontWeight="bold" />
+  <Color name="Opcode" foreground="#7EB6FF" />
+  <Color name="Number" foreground="#D4A574" />
+  <Color name="Register" foreground="#E6C07B" />
+  <Color name="Type" foreground="#5EC8B0" />
+  <Color name="Label" foreground="#E08B8B" />
+  <RuleSet>
+    <Span color="Comment" begin="#" />
+    <Span color="String" multiline="false">
+      <Begin>"</Begin>
+      <End>"</End>
+    </Span>
+    <Keywords color="Directive">
+      <Word>.class</Word>
+      <Word>.super</Word>
+      <Word>.implements</Word>
+      <Word>.source</Word>
+      <Word>.field</Word>
+      <Word>.method</Word>
+      <Word>.registers</Word>
+      <Word>.locals</Word>
+      <Word>.param</Word>
+      <Word>.prologue</Word>
+      <Word>.epilogue</Word>
+      <Word>.line</Word>
+      <Word>.catch</Word>
+      <Word>.catchall</Word>
+      <Word>.annotation</Word>
+      <Word>.subannotation</Word>
+      <Word>.enum</Word>
+      <Word>.packed-switch</Word>
+      <Word>.sparse-switch</Word>
+      <Word>.array-data</Word>
+      <Word>.end</Word>
+      <Word>.restart</Word>
+    </Keywords>
+    <Keywords color="Opcode">
+      <Word>nop</Word>
+      <Word>move</Word>
+      <Word>move/from16</Word>
+      <Word>move/16</Word>
+      <Word>move-wide</Word>
+      <Word>move-wide/from16</Word>
+      <Word>move-object</Word>
+      <Word>move-object/from16</Word>
+      <Word>move-result</Word>
+      <Word>move-result-wide</Word>
+      <Word>move-result-object</Word>
+      <Word>move-exception</Word>
+      <Word>return-void</Word>
+      <Word>return</Word>
+      <Word>return-wide</Word>
+      <Word>return-object</Word>
+      <Word>const/4</Word>
+      <Word>const/16</Word>
+      <Word>const</Word>
+      <Word>const/high16</Word>
+      <Word>const-wide/16</Word>
+      <Word>const-wide/32</Word>
+      <Word>const-wide</Word>
+      <Word>const-string</Word>
+      <Word>const-string/jumbo</Word>
+      <Word>const-class</Word>
+      <Word>monitor-enter</Word>
+      <Word>monitor-exit</Word>
+      <Word>check-cast</Word>
+      <Word>instance-of</Word>
+      <Word>array-length</Word>
+      <Word>new-instance</Word>
+      <Word>new-array</Word>
+      <Word>filled-new-array</Word>
+      <Word>fill-array-data</Word>
+      <Word>throw</Word>
+      <Word>goto</Word>
+      <Word>goto/16</Word>
+      <Word>packed-switch</Word>
+      <Word>sparse-switch</Word>
+      <Word>cmpl-float</Word>
+      <Word>cmpg-float</Word>
+      <Word>cmpl-double</Word>
+      <Word>cmpg-double</Word>
+      <Word>cmp-long</Word>
+      <Word>if-eq</Word>
+      <Word>if-ne</Word>
+      <Word>if-lt</Word>
+      <Word>if-ge</Word>
+      <Word>if-gt</Word>
+      <Word>if-le</Word>
+      <Word>if-eqz</Word>
+      <Word>if-nez</Word>
+      <Word>if-ltz</Word>
+      <Word>if-gez</Word>
+      <Word>if-gtz</Word>
+      <Word>if-lez</Word>
+      <Word>aget</Word>
+      <Word>aput</Word>
+      <Word>iget</Word>
+      <Word>iput</Word>
+      <Word>sget</Word>
+      <Word>sput</Word>
+      <Word>iget-object</Word>
+      <Word>iput-object</Word>
+      <Word>sget-object</Word>
+      <Word>sput-object</Word>
+      <Word>iget-boolean</Word>
+      <Word>iput-boolean</Word>
+      <Word>invoke-virtual</Word>
+      <Word>invoke-super</Word>
+      <Word>invoke-direct</Word>
+      <Word>invoke-static</Word>
+      <Word>invoke-interface</Word>
+      <Word>invoke-virtual/range</Word>
+      <Word>invoke-static/range</Word>
+      <Word>invoke-direct/range</Word>
+      <Word>neg-int</Word>
+      <Word>not-int</Word>
+      <Word>add-int</Word>
+      <Word>sub-int</Word>
+      <Word>mul-int</Word>
+      <Word>div-int</Word>
+      <Word>and-int</Word>
+      <Word>or-int</Word>
+      <Word>xor-int</Word>
+      <Word>add-int/lit8</Word>
+      <Word>add-int/lit16</Word>
+      <Word>add-int/2addr</Word>
+    </Keywords>
+    <Rule color="Number">\b0x[0-9a-fA-F]+\b</Rule>
+    <Rule color="Number">\b-?\d+\b</Rule>
+    <Rule color="Register">\b[vp]\d+\b</Rule>
+    <Rule color="Type">\[*L[A-Za-z0-9_/$]+;</Rule>
+    <Rule color="Label">:[\w-]+</Rule>
+  </RuleSet>
+</SyntaxDefinition>

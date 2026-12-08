@@ -1,0 +1,6 @@
+<Solution>
+  <Folder Name="/src/">
+    <Project Path="src/ApkEditor.App/ApkEditor.App.csproj" />
+    <Project Path="src/ApkEditor.Core/ApkEditor.Core.csproj" />
+  </Folder>
+</Solution>

@@ -1,0 +1,412 @@
+<UserControl x:Class="ApkEditor.App.Views.ManifestView"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:ctrl="clr-namespace:ApkEditor.App.Controls"
+             xmlns:vm="clr-namespace:ApkEditor.App.ViewModels">
+    <UserControl.Resources>
+        <Style x:Key="TabChip" TargetType="ListBoxItem">
+            <Setter Property="Padding" Value="0"/>
+            <Setter Property="Margin" Value="0,0,6,0"/>
+            <Setter Property="HorizontalContentAlignment" Value="Center"/>
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="ListBoxItem">
+                        <Border x:Name="bd" CornerRadius="8" Padding="14,7" Background="Transparent"
+                                BorderBrush="{StaticResource Brush.BorderSubtle}" BorderThickness="1">
+                            <ContentPresenter/>
+                        </Border>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsMouseOver" Value="True">
+                                <Setter TargetName="bd" Property="Background" Value="{StaticResource Brush.Elevated}"/>
+                            </Trigger>
+                            <Trigger Property="IsSelected" Value="True">
+                                <Setter TargetName="bd" Property="Background" Value="{StaticResource Brush.AccentDim}"/>
+                                <Setter TargetName="bd" Property="BorderBrush" Value="{StaticResource Brush.Accent}"/>
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+        <Style x:Key="FieldLabel" TargetType="TextBlock" BasedOn="{StaticResource Caption}">
+            <Setter Property="Margin" Value="0,0,0,6"/>
+        </Style>
+    </UserControl.Resources>
+    <Grid>
+        <Grid.RowDefinitions>
+            <RowDefinition Height="Auto"/>
+            <RowDefinition Height="*"/>
+            <RowDefinition Height="Auto"/>
+        </Grid.RowDefinitions>
+
+        <DockPanel Margin="0,0,0,12">
+            <StackPanel DockPanel.Dock="Right" Orientation="Horizontal">
+                <Button Content="从 APK 重载" Style="{StaticResource GhostButton}" Margin="0,0,8,0"
+                        Command="{Binding ReloadCommand}" IsEnabled="{Binding HasApk}"/>
+                <Button Content="写回引擎" Style="{StaticResource PrimaryButton}"
+                        Command="{Binding SaveCommand}" IsEnabled="{Binding Loaded}"/>
+            </StackPanel>
+            <ListBox ItemsSource="{Binding Tabs}"
+                     SelectedValue="{Binding SelectedTab, Mode=TwoWay}"
+                     SelectedValuePath="Id"
+                     ItemContainerStyle="{StaticResource TabChip}">
+                <ListBox.ItemsPanel>
+                    <ItemsPanelTemplate>
+                        <StackPanel Orientation="Horizontal"/>
+                    </ItemsPanelTemplate>
+                </ListBox.ItemsPanel>
+                <ListBox.ItemTemplate>
+                    <DataTemplate DataType="{x:Type vm:ManifestTab}">
+                        <TextBlock Text="{Binding Title}" FontSize="13"/>
+                    </DataTemplate>
+                </ListBox.ItemTemplate>
+            </ListBox>
+        </DockPanel>
+
+        <Grid Grid.Row="1">
+            <!-- empty -->
+            <Border Style="{StaticResource Card}" VerticalAlignment="Center" HorizontalAlignment="Center"
+                    Padding="28,24" MaxWidth="460"
+                    Visibility="{Binding HasApk, Converter={StaticResource BoolToVisInvert}}">
+                <StackPanel>
+                    <TextBlock Text="还没有打开 APK" Style="{StaticResource Title}" FontSize="18"/>
+                    <TextBlock Text="先在工作区打开一个包，再编辑 AndroidManifest.xml。"
+                               Style="{StaticResource Body}" Margin="0,8,0,0"/>
+                </StackPanel>
+            </Border>
+
+            <!-- 概览 -->
+            <ScrollViewer VerticalScrollBarVisibility="Auto"
+                          Visibility="{Binding ShowOverview, Converter={StaticResource BoolToVis}}">
+                <StackPanel>
+                    <Grid>
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="*"/>
+                            <ColumnDefinition Width="12"/>
+                            <ColumnDefinition Width="*"/>
+                        </Grid.ColumnDefinitions>
+                        <Border Style="{StaticResource Card}" Padding="16,14">
+                            <StackPanel>
+                                <TextBlock Text="包" Style="{StaticResource FieldLabel}"/>
+                                <TextBlock Text="包名" Foreground="{StaticResource Brush.TextMuted}" FontSize="11" Margin="0,0,0,4"/>
+                                <TextBox Text="{Binding PackageName, UpdateSourceTrigger=LostFocus}" Margin="0,0,0,10"/>
+                                <Grid>
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="*"/>
+                                        <ColumnDefinition Width="8"/>
+                                        <ColumnDefinition Width="*"/>
+                                    </Grid.ColumnDefinitions>
+                                    <StackPanel>
+                                        <TextBlock Text="versionName" Foreground="{StaticResource Brush.TextMuted}" FontSize="11" Margin="0,0,0,4"/>
+                                        <TextBox Text="{Binding VersionName, UpdateSourceTrigger=LostFocus}"/>
+                                    </StackPanel>
+                                    <StackPanel Grid.Column="2">
+                                        <TextBlock Text="versionCode" Foreground="{StaticResource Brush.TextMuted}" FontSize="11" Margin="0,0,0,4"/>
+                                        <TextBox Text="{Binding VersionCode, UpdateSourceTrigger=LostFocus}"/>
+                                    </StackPanel>
+                                </Grid>
+                                <TextBlock Text="sharedUserId" Foreground="{StaticResource Brush.TextMuted}" FontSize="11" Margin="0,10,0,4"/>
+                                <TextBox Text="{Binding SharedUserId, UpdateSourceTrigger=LostFocus}"/>
+                            </StackPanel>
+                        </Border>
+                        <Border Grid.Column="2" Style="{StaticResource Card}" Padding="16,14">
+                            <StackPanel>
+                                <TextBlock Text="SDK" Style="{StaticResource FieldLabel}"/>
+                                <Grid>
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="*"/>
+                                        <ColumnDefinition Width="8"/>
+                                        <ColumnDefinition Width="*"/>
+                                    </Grid.ColumnDefinitions>
+                                    <StackPanel>
+                                        <TextBlock Text="minSdkVersion" Foreground="{StaticResource Brush.TextMuted}" FontSize="11" Margin="0,0,0,4"/>
+                                        <TextBox Text="{Binding MinSdk, UpdateSourceTrigger=LostFocus}"/>
+                                    </StackPanel>
+                                    <StackPanel Grid.Column="2">
+                                        <TextBlock Text="targetSdkVersion" Foreground="{StaticResource Brush.TextMuted}" FontSize="11" Margin="0,0,0,4"/>
+                                        <TextBox Text="{Binding TargetSdk, UpdateSourceTrigger=LostFocus}"/>
+                                    </StackPanel>
+                                </Grid>
+                                <Grid Margin="0,10,0,0">
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="*"/>
+                                        <ColumnDefinition Width="8"/>
+                                        <ColumnDefinition Width="*"/>
+                                    </Grid.ColumnDefinitions>
+                                    <StackPanel>
+                                        <TextBlock Text="maxSdkVersion" Foreground="{StaticResource Brush.TextMuted}" FontSize="11" Margin="0,0,0,4"/>
+                                        <TextBox Text="{Binding MaxSdk, UpdateSourceTrigger=LostFocus}"/>
+                                    </StackPanel>
+                                    <StackPanel Grid.Column="2">
+                                        <TextBlock Text="compileSdkVersion" Foreground="{StaticResource Brush.TextMuted}" FontSize="11" Margin="0,0,0,4"/>
+                                        <TextBox Text="{Binding CompileSdk, UpdateSourceTrigger=LostFocus}"/>
+                                    </StackPanel>
+                                </Grid>
+                            </StackPanel>
+                        </Border>
+                    </Grid>
+
+                    <Border Style="{StaticResource Card}" Padding="16,14" Margin="0,12,0,0">
+                        <StackPanel>
+                            <TextBlock Text="application" Style="{StaticResource FieldLabel}"/>
+                            <Grid>
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="*"/>
+                                    <ColumnDefinition Width="8"/>
+                                    <ColumnDefinition Width="*"/>
+                                </Grid.ColumnDefinitions>
+                                <StackPanel>
+                                    <TextBlock Text="label" Foreground="{StaticResource Brush.TextMuted}" FontSize="11" Margin="0,0,0,4"/>
+                                    <TextBox Text="{Binding AppLabel, UpdateSourceTrigger=LostFocus}"/>
+                                </StackPanel>
+                                <StackPanel Grid.Column="2">
+                                    <TextBlock Text="name" Foreground="{StaticResource Brush.TextMuted}" FontSize="11" Margin="0,0,0,4"/>
+                                    <TextBox Text="{Binding AppName, UpdateSourceTrigger=LostFocus}"/>
+                                </StackPanel>
+                            </Grid>
+                            <Grid Margin="0,10,0,0">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="*"/>
+                                    <ColumnDefinition Width="8"/>
+                                    <ColumnDefinition Width="*"/>
+                                </Grid.ColumnDefinitions>
+                                <StackPanel>
+                                    <TextBlock Text="icon" Foreground="{StaticResource Brush.TextMuted}" FontSize="11" Margin="0,0,0,4"/>
+                                    <TextBox Text="{Binding AppIcon, UpdateSourceTrigger=LostFocus}"/>
+                                </StackPanel>
+                                <StackPanel Grid.Column="2">
+                                    <TextBlock Text="theme" Foreground="{StaticResource Brush.TextMuted}" FontSize="11" Margin="0,0,0,4"/>
+                                    <TextBox Text="{Binding AppTheme, UpdateSourceTrigger=LostFocus}"/>
+                                </StackPanel>
+                            </Grid>
+                            <TextBlock Text="资源引用会显示成 @0x…，这是为了写回二进制时不丢 ID。"
+                                       Style="{StaticResource Body}" Margin="0,10,0,12" FontSize="12"/>
+                            <UniformGrid Columns="4">
+                                <DockPanel Margin="0,0,16,8">
+                                    <CheckBox DockPanel.Dock="Right" Style="{StaticResource SwitchCheck}" IsChecked="{Binding Debuggable}"/>
+                                    <TextBlock Text="debuggable" VerticalAlignment="Center" FontSize="12"/>
+                                </DockPanel>
+                                <DockPanel Margin="0,0,16,8">
+                                    <CheckBox DockPanel.Dock="Right" Style="{StaticResource SwitchCheck}" IsChecked="{Binding AllowBackup}"/>
+                                    <TextBlock Text="allowBackup" VerticalAlignment="Center" FontSize="12"/>
+                                </DockPanel>
+                                <DockPanel Margin="0,0,16,8">
+                                    <CheckBox DockPanel.Dock="Right" Style="{StaticResource SwitchCheck}" IsChecked="{Binding LargeHeap}"/>
+                                    <TextBlock Text="largeHeap" VerticalAlignment="Center" FontSize="12"/>
+                                </DockPanel>
+                                <DockPanel Margin="0,0,0,8">
+                                    <CheckBox DockPanel.Dock="Right" Style="{StaticResource SwitchCheck}" IsChecked="{Binding HardwareAccelerated}"/>
+                                    <TextBlock Text="hwAccelerated" VerticalAlignment="Center" FontSize="12" ToolTip="hardwareAccelerated"/>
+                                </DockPanel>
+                                <DockPanel Margin="0,0,16,0">
+                                    <CheckBox DockPanel.Dock="Right" Style="{StaticResource SwitchCheck}" IsChecked="{Binding UsesCleartextTraffic}"/>
+                                    <TextBlock Text="cleartext" VerticalAlignment="Center" FontSize="12" ToolTip="usesCleartextTraffic"/>
+                                </DockPanel>
+                                <DockPanel Margin="0,0,16,0">
+                                    <CheckBox DockPanel.Dock="Right" Style="{StaticResource SwitchCheck}" IsChecked="{Binding ExtractNativeLibs}"/>
+                                    <TextBlock Text="extractNativeLibs" VerticalAlignment="Center" FontSize="12"/>
+                                </DockPanel>
+                                <DockPanel Margin="0,0,16,0">
+                                    <CheckBox DockPanel.Dock="Right" Style="{StaticResource SwitchCheck}" IsChecked="{Binding SupportsRtl}"/>
+                                    <TextBlock Text="supportsRtl" VerticalAlignment="Center" FontSize="12"/>
+                                </DockPanel>
+                                <DockPanel>
+                                    <CheckBox DockPanel.Dock="Right" Style="{StaticResource SwitchCheck}" IsChecked="{Binding RequestLegacyExternalStorage}"/>
+                                    <TextBlock Text="legacyStorage" VerticalAlignment="Center" FontSize="12" ToolTip="requestLegacyExternalStorage"/>
+                                </DockPanel>
+                            </UniformGrid>
+                        </StackPanel>
+                    </Border>
+
+                    <Border Style="{StaticResource Card}" Padding="16,14" Margin="0,12,0,0">
+                        <DockPanel>
+                            <TextBlock DockPanel.Dock="Left" Text="入口 Activity" Style="{StaticResource FieldLabel}"
+                                       VerticalAlignment="Center" Margin="0"/>
+                            <TextBlock Text="{Binding Launcher}" Foreground="{StaticResource Brush.Accent}"
+                                       FontFamily="{StaticResource Font.Mono}" FontSize="13"
+                                       TextWrapping="Wrap" HorizontalAlignment="Right"/>
+                        </DockPanel>
+                    </Border>
+                </StackPanel>
+            </ScrollViewer>
+
+            <!-- 权限 -->
+            <Grid Visibility="{Binding ShowPermissions, Converter={StaticResource BoolToVis}}">
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="*"/>
+                    <ColumnDefinition Width="12"/>
+                    <ColumnDefinition Width="280"/>
+                </Grid.ColumnDefinitions>
+                <Border Style="{StaticResource Card}" Padding="8,10">
+                    <DockPanel>
+                        <DockPanel DockPanel.Dock="Top" Margin="8,2,8,8">
+                            <TextBlock DockPanel.Dock="Right" Text="{Binding PermissionCountLabel}" Style="{StaticResource Caption}"/>
+                            <TextBlock Text="uses-permission" Foreground="{StaticResource Brush.Text}"/>
+                        </DockPanel>
+                        <DockPanel DockPanel.Dock="Bottom" Margin="8,8,8,4">
+                            <Button DockPanel.Dock="Right" Content="添加" Style="{StaticResource PrimaryButton}"
+                                    Command="{Binding AddPermissionCommand}" Margin="8,0,0,0"/>
+                            <CheckBox DockPanel.Dock="Right" Content="API 23+" IsChecked="{Binding AddAsSdk23}"
+                                      VerticalAlignment="Center" Margin="0,0,8,0"/>
+                            <ComboBox ItemsSource="{Binding CommonPermissions}"
+                                      SelectedItem="{Binding SelectedCommonPermission}"
+                                      IsEditable="False" Margin="0,0,8,0"/>
+                        </DockPanel>
+                        <TextBox DockPanel.Dock="Bottom" Margin="8,0,8,8"
+                                 Text="{Binding PermissionToAdd, UpdateSourceTrigger=PropertyChanged}"
+                                 ToolTip="自定义权限名，或从上方列表选一条"/>
+                        <ListBox ItemsSource="{Binding Permissions}" ItemContainerStyle="{StaticResource RowItem}">
+                            <ListBox.ItemTemplate>
+                                <DataTemplate>
+                                    <DockPanel>
+                                        <Button DockPanel.Dock="Right" Content="删除" Style="{StaticResource LinkButton}"
+                                                Command="{Binding DataContext.RemovePermissionCommand, RelativeSource={RelativeSource AncestorType=UserControl}}"
+                                                CommandParameter="{Binding}"/>
+                                        <StackPanel>
+                                            <TextBlock Text="{Binding Name}" FontFamily="{StaticResource Font.Mono}" FontSize="12.5"
+                                                       Foreground="{StaticResource Brush.Text}" TextWrapping="Wrap"/>
+                                            <TextBlock Text="{Binding Meta}" Style="{StaticResource Caption}" Margin="0,3,0,0"/>
+                                        </StackPanel>
+                                    </DockPanel>
+                                </DataTemplate>
+                            </ListBox.ItemTemplate>
+                        </ListBox>
+                    </DockPanel>
+                </Border>
+                <Border Grid.Column="2" Style="{StaticResource Card}" Padding="8,10">
+                    <DockPanel>
+                        <DockPanel DockPanel.Dock="Top" Margin="8,2,8,8">
+                            <TextBlock DockPanel.Dock="Right" Text="{Binding FeatureCountLabel}" Style="{StaticResource Caption}"/>
+                            <TextBlock Text="uses-feature" Foreground="{StaticResource Brush.Text}"/>
+                        </DockPanel>
+                        <DockPanel DockPanel.Dock="Bottom" Margin="8,8,8,4">
+                            <Button DockPanel.Dock="Right" Content="添加" Style="{StaticResource GhostButton}"
+                                    Command="{Binding AddFeatureCommand}" Margin="8,0,0,0"/>
+                            <TextBox Text="{Binding FeatureToAdd, UpdateSourceTrigger=PropertyChanged}"/>
+                        </DockPanel>
+                        <ListBox ItemsSource="{Binding Features}" ItemContainerStyle="{StaticResource RowItem}">
+                            <ListBox.ItemTemplate>
+                                <DataTemplate>
+                                    <DockPanel>
+                                        <Button DockPanel.Dock="Right" Content="删除" Style="{StaticResource LinkButton}"
+                                                Command="{Binding DataContext.RemoveFeatureCommand, RelativeSource={RelativeSource AncestorType=UserControl}}"
+                                                CommandParameter="{Binding}" Margin="8,0,0,0"/>
+                                        <CheckBox DockPanel.Dock="Right" Style="{StaticResource SwitchCheck}"
+                                                  IsChecked="{Binding Required}" Margin="0,0,8,0"/>
+                                        <StackPanel>
+                                            <TextBlock Text="{Binding Name}" FontSize="12.5" TextWrapping="Wrap"/>
+                                            <TextBlock Text="{Binding Meta}" Style="{StaticResource Caption}" Margin="0,3,0,0"/>
+                                        </StackPanel>
+                                    </DockPanel>
+                                </DataTemplate>
+                            </ListBox.ItemTemplate>
+                        </ListBox>
+                    </DockPanel>
+                </Border>
+            </Grid>
+
+            <!-- 组件 -->
+            <Border Style="{StaticResource Card}" Padding="8,10"
+                    Visibility="{Binding ShowComponents, Converter={StaticResource BoolToVis}}">
+                <DockPanel>
+                    <DockPanel DockPanel.Dock="Top" Margin="8,2,8,8">
+                        <ComboBox DockPanel.Dock="Right" Width="120" ItemsSource="{Binding ComponentFilters}"
+                                  SelectedItem="{Binding ComponentFilter}"/>
+                        <TextBlock DockPanel.Dock="Right" Text="{Binding ComponentCountLabel}" Style="{StaticResource Caption}"
+                                   Margin="0,0,12,0" VerticalAlignment="Center"/>
+                        <TextBlock Text="组件" Foreground="{StaticResource Brush.Text}" VerticalAlignment="Center"/>
+                    </DockPanel>
+                    <ListBox ItemsSource="{Binding VisibleComponents}" ItemContainerStyle="{StaticResource RowItem}">
+                        <ListBox.ItemTemplate>
+                            <DataTemplate>
+                                <DockPanel>
+                                    <Button DockPanel.Dock="Right" Content="XML" Style="{StaticResource LinkButton}"
+                                            Command="{Binding DataContext.RevealComponentCommand, RelativeSource={RelativeSource AncestorType=UserControl}}"
+                                            CommandParameter="{Binding}"/>
+                                    <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" Margin="0,0,16,0">
+                                        <TextBlock Text="exported" Style="{StaticResource Caption}" VerticalAlignment="Center" Margin="0,0,8,0"/>
+                                        <CheckBox Style="{StaticResource SwitchCheck}" IsChecked="{Binding Exported}" Margin="0,0,14,0"/>
+                                        <TextBlock Text="enabled" Style="{StaticResource Caption}" VerticalAlignment="Center" Margin="0,0,8,0"/>
+                                        <CheckBox Style="{StaticResource SwitchCheck}" IsChecked="{Binding Enabled}"/>
+                                    </StackPanel>
+                                    <StackPanel>
+                                        <StackPanel Orientation="Horizontal">
+                                            <Border CornerRadius="4" Padding="6,1" Margin="0,0,8,0"
+                                                    Background="{StaticResource Brush.AccentDim}">
+                                                <TextBlock Text="{Binding KindLabel}" FontSize="11" Foreground="{StaticResource Brush.Accent}"/>
+                                            </Border>
+                                            <Border CornerRadius="4" Padding="6,1"
+                                                    Background="#1A3D2A"
+                                                    Visibility="{Binding Launcher, Converter={StaticResource BoolToVis}}">
+                                                <TextBlock Text="入口" FontSize="11" Foreground="{StaticResource Brush.Ok}"/>
+                                            </Border>
+                                        </StackPanel>
+                                        <TextBlock Text="{Binding Name}" FontFamily="{StaticResource Font.Mono}" FontSize="12.5"
+                                                   Margin="0,4,0,0" TextWrapping="Wrap"/>
+                                    </StackPanel>
+                                </DockPanel>
+                            </DataTemplate>
+                        </ListBox.ItemTemplate>
+                    </ListBox>
+                </DockPanel>
+            </Border>
+
+            <!-- XML -->
+            <DockPanel Visibility="{Binding ShowXml, Converter={StaticResource BoolToVis}}">
+                <DockPanel DockPanel.Dock="Top" Margin="0,0,0,8">
+                    <Button DockPanel.Dock="Right" Content="应用到表单" Style="{StaticResource GhostButton}"
+                            Command="{Binding ApplyXmlCommand}"/>
+                    <Button DockPanel.Dock="Right" Content="下一个" Style="{StaticResource GhostButton}"
+                            Click="OnXmlFindNext" Margin="0,0,8,0" Padding="12,8"
+                            ToolTip="F3"/>
+                    <Button DockPanel.Dock="Right" Content="上一个" Style="{StaticResource GhostButton}"
+                            Click="OnXmlFindPrev" Margin="0,0,8,0" Padding="12,8"
+                            ToolTip="Shift+F3"/>
+                    <CheckBox DockPanel.Dock="Right" Content="Aa" IsChecked="{Binding XmlSearchMatchCase}"
+                              VerticalAlignment="Center" Margin="0,0,8,0"
+                              ToolTip="区分大小写"/>
+                    <TextBlock DockPanel.Dock="Right" x:Name="XmlSearchStatus"
+                               Text="{Binding SearchStatus, ElementName=XmlEditor}"
+                               Style="{StaticResource Caption}" VerticalAlignment="Center"
+                               MinWidth="56" Margin="0,0,10,0"/>
+                    <TextBox x:Name="XmlSearchBox"
+                             Tag="搜索"
+                             Text="{Binding XmlSearchQuery, UpdateSourceTrigger=PropertyChanged}"
+                             ToolTip="回车下一个，Shift+回车上一个，Esc 清空，Ctrl+F 聚焦"
+                             KeyDown="OnXmlSearchKey"/>
+                </DockPanel>
+                <ctrl:SmaliEditor x:Name="XmlEditor"
+                                  Syntax="XML"
+                                  Text="{Binding XmlText, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
+                                  GoToToken="{Binding XmlGoTo}"
+                                  SearchQuery="{Binding XmlSearchQuery}"
+                                  MatchCase="{Binding XmlSearchMatchCase}"
+                                  WordWrap="True"
+                                  FontSize="13"/>
+            </DockPanel>
+        </Grid>
+
+        <DockPanel Grid.Row="2" Margin="0,10,0,0">
+            <TextBlock DockPanel.Dock="Right" Text="{Binding Status}" Style="{StaticResource Caption}"/>
+            <TextBlock Foreground="{StaticResource Brush.Accent}" FontSize="11" VerticalAlignment="Center">
+                <TextBlock.Style>
+                    <Style TargetType="TextBlock">
+                        <Setter Property="Text" Value=""/>
+                        <Style.Triggers>
+                            <DataTrigger Binding="{Binding Dirty}" Value="True">
+                                <Setter Property="Text" Value="有未写回的修改"/>
+                            </DataTrigger>
+                        </Style.Triggers>
+                    </Style>
+                </TextBlock.Style>
+            </TextBlock>
+        </DockPanel>
+
+        <Border Grid.Row="1" Background="#8812161B"
+                Visibility="{Binding Busy, Converter={StaticResource BoolToVis}}"
+                IsHitTestVisible="True">
+            <TextBlock Text="正在处理清单…" Foreground="{StaticResource Brush.TextSecondary}"
+                       HorizontalAlignment="Center" VerticalAlignment="Center"/>
+        </Border>
+    </Grid>
+</UserControl>

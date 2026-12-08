@@ -1,0 +1,58 @@
+plugins {
+    id 'java'
+}
+
+group = 'apkeditor'
+version = '1.0.0'
+
+java {
+    sourceCompatibility = JavaVersion.VERSION_17
+    targetCompatibility = JavaVersion.VERSION_17
+}
+
+repositories {
+    google()
+    mavenCentral()
+}
+
+dependencies {
+    implementation 'com.android.tools.smali:smali:3.0.9'
+    implementation 'com.android.tools.smali:smali-baksmali:3.0.9'
+    implementation 'com.android.tools.smali:smali-dexlib2:3.0.9'
+    implementation 'com.google.code.gson:gson:2.13.1'
+    implementation 'net.dongliu:apk-parser:2.6.10'
+    implementation 'io.github.reandroid:ARSCLib:1.4.0'
+    implementation 'com.android.tools.build:apksig:8.7.3'
+}
+
+tasks.withType(JavaCompile).configureEach {
+    options.encoding = 'UTF-8'
+}
+
+def mainClassName = 'apkeditor.engine.Main'
+
+tasks.register('fatJar', Jar) {
+    group = 'build'
+    description = 'Fat jar for the apkEditor DEX engine'
+    archiveFileName = 'apk-engine.jar'
+    duplicatesStrategy = DuplicatesStrategy.EXCLUDE
+    dependsOn configurations.runtimeClasspath
+    from sourceSets.main.output
+    from {
+        configurations.runtimeClasspath.findAll { it.name.endsWith('jar') }.collect { zipTree(it) }
+    }
+    exclude 'META-INF/*.SF', 'META-INF/*.DSA', 'META-INF/*.RSA', 'META-INF/*.MF',
+            'META-INF/LICENSE*', 'META-INF/NOTICE*', 'META-INF/DEPENDENCIES',
+            'module-info.class', 'META-INF/versions/**/module-info.class'
+    manifest {
+        attributes(
+                'Main-Class': mainClassName,
+                'Implementation-Title': 'apkEditor engine',
+                'Implementation-Version': version
+        )
+    }
+}
+
+tasks.named('build') {
+    dependsOn('fatJar')
+}
