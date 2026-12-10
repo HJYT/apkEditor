@@ -68,7 +68,7 @@ final class ApkZipAlign {
         }
 
         Path tmp = dst.resolveSibling(dst.getFileName().toString() + ".tmp");
-        writeZip(tmp, items);
+        writeZip(src, tmp, items);
         Files.move(tmp, dst, StandardCopyOption.REPLACE_EXISTING);
         System.err.println("apk rebuild  zipalign=" + zipalign
                 + "  stored=" + stored
@@ -192,8 +192,7 @@ final class ApkZipAlign {
                 long dataOff = raf.getFilePointer() + locExtra;
                 it.dataOff = dataOff;
                 it.align = it.method == ZipEntry.STORED ? inferAlign(dataOff) : 1;
-                raf.seek(dataOff);
-                it.data = readFully(raf, (int) it.csize);
+                it.data = null;
                 items.add(it);
             }
             return items;
@@ -207,13 +206,15 @@ final class ApkZipAlign {
         return 4;
     }
 
-    private static void writeZip(Path dst, List<Item> items) throws IOException {
+    private static void writeZip(Path src, Path dst, List<Item> items) throws IOException {
         if (items.size() > 0xFFFF) throw new IOException("条目过多，需要 ZIP64");
         ByteArrayOutputStream central = new ByteArrayOutputStream();
         long offset = 0;
-        try (OutputStream out = new BufferedOutputStream(Files.newOutputStream(dst), 1 << 20)) {
+        try (RandomAccessFile raf = new RandomAccessFile(src.toFile(), "r");
+             OutputStream out = new BufferedOutputStream(Files.newOutputStream(dst), 1 << 20)) {
             for (Item it : items) {
-                if (it.csize > 0xFFFFFFFFL || it.usize > 0xFFFFFFFFL || offset > 0xFFFFFFFFL) {
+                long payload = it.data != null ? it.data.length : it.csize;
+                if (payload > 0xFFFFFFFFL || it.usize > 0xFFFFFFFFL || offset > 0xFFFFFFFFL) {
                     throw new IOException("APK 过大，需要 ZIP64");
                 }
                 int extra = 0;
@@ -222,18 +223,34 @@ final class ApkZipAlign {
                     extra = rem == 0 ? 0 : it.align - rem;
                     if (extra > 0xFFFF) throw new IOException("对齐填充超过 ZIP extra 上限：" + it.name);
                 }
-                it.csize = it.data.length;
+                it.csize = payload;
                 writeLocal(out, it, extra);
                 out.write(it.nameBytes);
                 for (int i = 0; i < extra; i++) out.write(0);
-                out.write(it.data);
+                if (it.data != null) {
+                    out.write(it.data);
+                } else {
+                    copyRange(raf, it.dataOff, payload, out);
+                }
                 writeCentral(central, it, offset);
-                offset += (long) LOCAL + it.nameBytes.length + extra + it.data.length;
+                offset += (long) LOCAL + it.nameBytes.length + extra + payload;
             }
             long cdOff = offset;
             out.write(central.toByteArray());
             writeEocd(out, items.size(), central.size(), cdOff);
             out.flush();
+        }
+    }
+
+    private static void copyRange(RandomAccessFile raf, long off, long len, OutputStream out) throws IOException {
+        raf.seek(off);
+        byte[] buf = new byte[1 << 20];
+        long left = len;
+        while (left > 0) {
+            int n = raf.read(buf, 0, (int) Math.min(buf.length, left));
+            if (n < 0) throw new EOFException();
+            out.write(buf, 0, n);
+            left -= n;
         }
     }
 
@@ -361,7 +378,7 @@ final class ApkZipAlign {
         String name = "";
         byte[] nameBytes = new byte[0];
         byte[] commentBytes = new byte[0];
-        byte[] data = new byte[0];
+        byte[] data;
         int versionMade;
         int versionNeed;
         int flags;

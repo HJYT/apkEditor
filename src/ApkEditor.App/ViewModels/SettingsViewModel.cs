@@ -38,7 +38,7 @@ public sealed partial class SettingsViewModel : ObservableObject
     public IReadOnlyList<SettingsSection> Sections { get; }
     public IReadOnlyList<string> SignModes { get; } = ["调试证书", "自定义 Keystore"];
     public IReadOnlyList<int> FontSizes { get; } = [11, 12, 13, 14, 16, 18];
-    public IReadOnlyList<string> HeapSizes { get; } = ["1g", "2g", "4g", "8g"];
+    public IReadOnlyList<string> HeapSizes { get; } = ["2g", "4g", "8g", "16g"];
     public IReadOnlyList<int> SearchLimits { get; } = [100, 300, 500, 800];
     public IReadOnlyList<int> RecentLimits { get; } = [5, 8, 12, 16];
 
@@ -75,7 +75,7 @@ public sealed partial class SettingsViewModel : ObservableObject
     [ObservableProperty] private int _searchLimit = 300;
 
     [ObservableProperty] private string _javaPath = "";
-    [ObservableProperty] private string _javaHeap = "2g";
+    [ObservableProperty] private string _javaHeap = "4g";
 
     public bool UseCustomKeystore => SignModeLabel.Contains("自定义", StringComparison.Ordinal);
     public bool UseDebugKeystore => !UseCustomKeystore;
@@ -121,7 +121,7 @@ public sealed partial class SettingsViewModel : ObservableObject
         AutoSaveSmali = AutoSaveSmali,
         SearchLimit = SearchLimit <= 0 ? 300 : SearchLimit,
         JavaPath = JavaPath.Trim(),
-        JavaHeap = string.IsNullOrWhiteSpace(JavaHeap) ? "2g" : JavaHeap.Trim()
+        JavaHeap = string.IsNullOrWhiteSpace(JavaHeap) ? "4g" : JavaHeap.Trim()
     };
 
     public string ActiveKeystorePath()
@@ -215,7 +215,7 @@ public sealed partial class SettingsViewModel : ObservableObject
         AutoSaveSmali = s.AutoSaveSmali;
         SearchLimit = s.SearchLimit <= 0 ? 300 : s.SearchLimit;
         JavaPath = s.JavaPath ?? "";
-        JavaHeap = string.IsNullOrWhiteSpace(s.JavaHeap) ? "2g" : s.JavaHeap;
+        JavaHeap = string.IsNullOrWhiteSpace(s.JavaHeap) ? "4g" : s.JavaHeap;
         _loading = false;
         RefreshDebugStatus();
         OnPropertyChanged(nameof(UseCustomKeystore));
@@ -412,7 +412,7 @@ public sealed partial class SettingsViewModel : ObservableObject
         AutoSaveSmali = true;
         SearchLimit = 300;
         JavaPath = "";
-        JavaHeap = "2g";
+        JavaHeap = "4g";
         _loading = false;
         Persist();
         RefreshDebugStatus();

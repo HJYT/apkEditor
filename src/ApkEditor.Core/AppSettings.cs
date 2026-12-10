@@ -31,7 +31,7 @@ public sealed class AppSettings
     public int SearchLimit { get; set; } = 300;
 
     public string JavaPath { get; set; } = "";
-    public string JavaHeap { get; set; } = "2g";
+    public string JavaHeap { get; set; } = "4g";
 }
 
 public static class SettingsStore

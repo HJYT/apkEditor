@@ -52,7 +52,7 @@ public sealed class EngineClient : IAsyncDisposable, IDisposable
         }
 
         var java = ResolveJava(javaPath);
-        var xmx = string.IsNullOrWhiteSpace(heap) ? "2g" : heap.Trim();
+        var xmx = string.IsNullOrWhiteSpace(heap) ? "4g" : heap.Trim();
         if (!xmx.StartsWith("-Xmx", StringComparison.OrdinalIgnoreCase)) xmx = "-Xmx" + xmx;
         var psi = new ProcessStartInfo
         {
