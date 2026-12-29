@@ -31,7 +31,8 @@ public sealed partial class FormatJob : ObservableObject
     public required string SourceKind { get; init; }
     public required string Target { get; init; }
     public bool NeedsObb { get; init; }
-    public bool ShowCompress => Target is "xapk" or "apks";
+    public bool Pending { get; init; }
+    public bool ShowCompress => !Pending && Target is "xapk" or "apks";
     public bool WarnObbLost => Target == "apk";
     public string SourceFilter { get; init; } = "";
     public string SourceTitle { get; init; } = "选择文件";
@@ -47,7 +48,7 @@ public sealed partial class FormatJob : ObservableObject
 
     public bool HasSource => Source is not null;
     public bool HasOutput => !string.IsNullOrWhiteSpace(LastOutput) && File.Exists(LastOutput);
-    public bool CanConvert => Source is not null && !Busy &&
+    public bool CanConvert => !Pending && Source is not null && !Busy &&
                               string.Equals(Source.Kind, SourceKind, StringComparison.OrdinalIgnoreCase);
     public string KindChip => Source?.KindLabel ?? "未选择";
     public string PackageLine => Source is null
@@ -119,7 +120,7 @@ public sealed partial class FormatViewModel : ObservableObject
             {
                 Id = "apks-xapk",
                 Title = "APKS → XAPK",
-                Hint = "打成 APKPure 布局：根目录 APK、manifest.json、可选 icon。分包里的 OBB 会一并打进 Android/obb/<包名>/。转换后的 APK 会按设置签名。",
+                Hint = "打成常见 XAPK 布局：根目录 APK、manifest.json、可选 icon。分包里的 OBB 会一并打进 Android/obb/<包名>/。转换后的 APK 会按设置签名。",
                 SourceKind = "apks",
                 Target = "xapk",
                 SourceFilter = "APKS (*.apks;*.apkm)|*.apks;*.apkm|所有文件 (*.*)|*.*",
@@ -155,7 +156,7 @@ public sealed partial class FormatViewModel : ObservableObject
             {
                 Id = "apk-apks",
                 Title = "APK → APKS",
-                Hint = "把已有 APK 和 OBB 打成 APKS：APK 在根目录，OBB 放在 Android/obb/<包名>/，和下载器打包 XAPK 时的 OBB 路径一致，方便再转回 XAPK。",
+                Hint = "把已有 APK 和 OBB 打成 APKS：APK 在根目录，OBB 放在 Android/obb/<包名>/。",
                 SourceKind = "apk",
                 Target = "apks",
                 NeedsObb = true,
@@ -168,14 +169,15 @@ public sealed partial class FormatViewModel : ObservableObject
             {
                 Id = "apk-xapk",
                 Title = "APK → XAPK",
-                Hint = "按 APKPure / 下载器 Packager 布局打包：根目录 APK、icon.png、manifest.json，OBB 在 Android/obb/<包名>/。",
+                Hint = "待完成。这一项会把 APK 和 OBB 打成 XAPK，目前先关掉转换，避免写出不完整的包。",
                 SourceKind = "apk",
                 Target = "xapk",
                 NeedsObb = true,
+                Pending = true,
                 SourceFilter = "Android 包 (*.apk)|*.apk|所有文件 (*.*)|*.*",
                 SourceTitle = "选择 APK",
-                DropHint = "把 .apk 和 .obb 拖到这块。",
-                Status = "把 .apk 和 .obb 拖到这块。"
+                DropHint = "APK → XAPK 待完成。",
+                Status = "APK → XAPK 待完成。"
             }
         ];
         BundleJobs = Jobs.Where(j => !j.NeedsObb).ToList();
@@ -264,7 +266,12 @@ public sealed partial class FormatViewModel : ObservableObject
     [RelayCommand]
     private async Task ConvertAsync(FormatJob? job)
     {
-        if (job?.Source is null || !job.CanConvert || Busy) return;
+        if (job is null || job.Pending)
+        {
+            if (job is not null) job.Status = "APK → XAPK 待完成。";
+            return;
+        }
+        if (job.Source is null || !job.CanConvert || Busy) return;
         var ext = "." + job.Target;
         var folder = _prefs.ExportFolder(job.Source.Path) ?? Path.GetDirectoryName(job.Source.Path);
         var dlg = new SaveFileDialog

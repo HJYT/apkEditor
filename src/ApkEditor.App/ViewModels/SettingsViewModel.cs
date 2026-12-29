@@ -18,6 +18,7 @@ public sealed class SettingsSection
 public sealed partial class SettingsViewModel : ObservableObject
 {
     private readonly Action<string> _log;
+    private Func<Dictionary<string, object?>, Task<string?>>? _signingChecker;
     private bool _loading = true;
 
     public SettingsViewModel(Action<string> log)
@@ -36,7 +37,6 @@ public sealed partial class SettingsViewModel : ObservableObject
     }
 
     public IReadOnlyList<SettingsSection> Sections { get; }
-    public IReadOnlyList<string> SignModes { get; } = ["调试证书", "自定义 Keystore"];
     public IReadOnlyList<int> FontSizes { get; } = [11, 12, 13, 14, 16, 18];
     public IReadOnlyList<string> HeapSizes { get; } = ["2g", "4g", "8g", "16g"];
     public IReadOnlyList<int> SearchLimits { get; } = [100, 300, 500, 800];
@@ -45,9 +45,11 @@ public sealed partial class SettingsViewModel : ObservableObject
     public event Func<Task>? RestartEngineRequested;
     public event Action? Changed;
 
+    public void SetSigningChecker(Func<Dictionary<string, object?>, Task<string?>> checker) =>
+        _signingChecker = checker;
+
     [ObservableProperty] private SettingsSection _selectedSection;
     [ObservableProperty] private string _status = "配置会自动保存";
-    [ObservableProperty] private string _debugKeyStatus = "";
 
     [ObservableProperty] private bool _openLastApk;
     [ObservableProperty] private bool _logOpenByDefault = true;
@@ -60,14 +62,16 @@ public sealed partial class SettingsViewModel : ObservableObject
     [ObservableProperty] private bool _zipalign = true;
 
     [ObservableProperty] private bool _signOnExport = true;
-    [ObservableProperty] private string _signModeLabel = "调试证书";
+    [ObservableProperty] private string _signModeLabel = "个人 Keystore";
     [ObservableProperty] private string _keystorePath = "";
-    [ObservableProperty] private string _keyAlias = "apkeditor";
+    [ObservableProperty] private string _keyAlias = "";
     [ObservableProperty] private string _storePassword = "";
     [ObservableProperty] private string _keyPassword = "";
     [ObservableProperty] private bool _signV1 = true;
     [ObservableProperty] private bool _signV2 = true;
     [ObservableProperty] private bool _signV3 = true;
+    [ObservableProperty] private bool _checkingKeystore;
+    [ObservableProperty] private string _keystoreCheckStatus = "";
 
     [ObservableProperty] private int _editorFontSize = 13;
     [ObservableProperty] private bool _editorWordWrap;
@@ -77,11 +81,19 @@ public sealed partial class SettingsViewModel : ObservableObject
     [ObservableProperty] private string _javaPath = "";
     [ObservableProperty] private string _javaHeap = "4g";
 
-    public bool UseCustomKeystore => SignModeLabel.Contains("自定义", StringComparison.Ordinal);
-    public bool UseDebugKeystore => !UseCustomKeystore;
+    // Signing is deliberately tied to the user's imported keystore. The old
+    // generated debug certificate path remains unread for backwards safety.
+    public bool UseCustomKeystore => true;
+    public bool HasPersonalKeystore =>
+        File.Exists(KeystorePath) &&
+        !string.IsNullOrWhiteSpace(KeyAlias) &&
+        !string.IsNullOrWhiteSpace(StorePassword);
+    public bool NeedsPersonalKeystore => !HasPersonalKeystore;
+    public string PersonalKeystoreStatus => HasPersonalKeystore
+        ? "个人 Keystore 已导入：" + Path.GetFileName(KeystorePath)
+        : "尚未导入个人 Keystore。首次使用必须完成导入。";
     public string DetectedJava => EngineClient.DetectJava();
     public string SettingsFolder => SettingsStore.Root;
-    public string DebugKeystorePath => SettingsStore.DebugKeystorePath;
 
     public string SignMode => UseCustomKeystore ? "custom" : "debug";
 
@@ -108,9 +120,9 @@ public sealed partial class SettingsViewModel : ObservableObject
         ConfirmBeforeExport = ConfirmBeforeExport,
         Zipalign = Zipalign,
         SignOnExport = SignOnExport,
-        SignMode = SignMode,
+        SignMode = "custom",
         KeystorePath = KeystorePath.Trim(),
-        KeyAlias = string.IsNullOrWhiteSpace(KeyAlias) ? "apkeditor" : KeyAlias.Trim(),
+        KeyAlias = KeyAlias.Trim(),
         StorePassword = StorePassword,
         KeyPassword = KeyPassword,
         SignV1 = SignV1,
@@ -126,9 +138,7 @@ public sealed partial class SettingsViewModel : ObservableObject
 
     public string ActiveKeystorePath()
     {
-        if (UseCustomKeystore && !string.IsNullOrWhiteSpace(KeystorePath))
-            return KeystorePath.Trim();
-        return SettingsStore.DebugKeystorePath;
+        return KeystorePath.Trim();
     }
 
     public Dictionary<string, object?> SignPayload()
@@ -136,13 +146,7 @@ public sealed partial class SettingsViewModel : ObservableObject
         var alias = string.IsNullOrWhiteSpace(KeyAlias) ? "apkeditor" : KeyAlias.Trim();
         var store = StorePassword ?? "";
         var key = KeyPassword ?? "";
-        if (UseDebugKeystore)
-        {
-            if (string.IsNullOrEmpty(store)) store = "android";
-            if (string.IsNullOrEmpty(key)) key = "android";
-            if (string.IsNullOrEmpty(alias)) alias = "apkeditor";
-        }
-        else if (string.IsNullOrEmpty(key))
+        if (string.IsNullOrEmpty(key))
         {
             key = store;
         }
@@ -161,17 +165,82 @@ public sealed partial class SettingsViewModel : ObservableObject
 
     public async Task EnsureSigningKeystoreAsync()
     {
-        if (UseCustomKeystore)
-        {
-            if (string.IsNullOrWhiteSpace(KeystorePath) || !File.Exists(KeystorePath))
-                throw new InvalidOperationException("请先在设置里指定自定义 keystore。");
-            return;
-        }
+        var error = await ValidatePersonalKeystoreAsync();
+        if (error is not null) throw new InvalidOperationException(error);
+    }
 
-        if (!File.Exists(DebugKeystorePath))
-            await GenerateDebugKeystoreAsync();
-        if (!File.Exists(DebugKeystorePath))
-            throw new InvalidOperationException(string.IsNullOrWhiteSpace(Status) ? "还没有调试证书。" : Status);
+    public async Task<string?> ValidatePersonalKeystoreAsync()
+    {
+        if (string.IsNullOrWhiteSpace(KeystorePath) || !File.Exists(KeystorePath))
+            return "请先导入个人 Keystore。";
+        if (string.IsNullOrWhiteSpace(KeyAlias))
+            return "请输入 Keystore 别名。";
+        if (string.IsNullOrWhiteSpace(StorePassword))
+            return "请输入 Keystore 密码。";
+        if (!SignV1 && !SignV2 && !SignV3)
+            return "请至少启用一种签名方案（V1、V2 或 V3）。";
+
+        var keytool = EngineClient.FindKeytool(JavaPath);
+        if (keytool is null) return "找不到 keytool，无法验证个人 Keystore。";
+        var psi = new ProcessStartInfo
+        {
+            FileName = keytool,
+            UseShellExecute = false,
+            CreateNoWindow = true,
+            RedirectStandardError = true,
+            RedirectStandardOutput = false
+        };
+        psi.ArgumentList.Add("-list");
+        psi.ArgumentList.Add("-keystore");
+        psi.ArgumentList.Add(Path.GetFullPath(KeystorePath));
+        psi.ArgumentList.Add("-alias");
+        psi.ArgumentList.Add(KeyAlias.Trim());
+        psi.ArgumentList.Add("-storepass");
+        psi.ArgumentList.Add(StorePassword);
+        try
+        {
+            using var process = Process.Start(psi);
+            if (process is null) return "无法启动 keytool。";
+            await process.WaitForExitAsync();
+            if (process.ExitCode == 0)
+            {
+                if (_signingChecker is null) return null;
+                try
+                {
+                    var signingError = await _signingChecker(SignPayload());
+                    return signingError is null ? null : "密钥不可用于签名：" + signingError;
+                }
+                catch (Exception ex)
+                {
+                    return "密钥可用性检测失败：" + ex.Message;
+                }
+            }
+            var error = (await process.StandardError.ReadToEndAsync()).Trim();
+            return "Keystore 验证失败：" + (string.IsNullOrWhiteSpace(error) ? $"exit {process.ExitCode}" : error);
+        }
+        catch (Exception ex)
+        {
+            return "Keystore 验证失败：" + ex.Message;
+        }
+    }
+
+    public async Task<string?> CheckPersonalKeystoreAsync()
+    {
+        if (CheckingKeystore) return "正在检测 Keystore，请稍候。";
+        CheckingKeystore = true;
+        KeystoreCheckStatus = "正在检测密钥可用性…";
+        try
+        {
+            var error = await ValidatePersonalKeystoreAsync();
+            KeystoreCheckStatus = error is null
+                ? "密钥可用，已成功读取私钥和证书链。"
+                : error;
+            return error;
+        }
+        finally
+        {
+            CheckingKeystore = false;
+        }
     }
 
     public string ExportFileName(string originalApk)
@@ -202,9 +271,9 @@ public sealed partial class SettingsViewModel : ObservableObject
         ConfirmBeforeExport = s.ConfirmBeforeExport;
         Zipalign = s.Zipalign;
         SignOnExport = s.SignOnExport;
-        SignModeLabel = s.SignMode == "custom" ? "自定义 Keystore" : "调试证书";
+        SignModeLabel = "个人 Keystore";
         KeystorePath = s.KeystorePath ?? "";
-        KeyAlias = string.IsNullOrWhiteSpace(s.KeyAlias) ? "apkeditor" : s.KeyAlias;
+        KeyAlias = s.KeyAlias ?? "";
         StorePassword = s.StorePassword ?? "";
         KeyPassword = s.KeyPassword ?? "";
         SignV1 = s.SignV1;
@@ -217,9 +286,10 @@ public sealed partial class SettingsViewModel : ObservableObject
         JavaPath = s.JavaPath ?? "";
         JavaHeap = string.IsNullOrWhiteSpace(s.JavaHeap) ? "4g" : s.JavaHeap;
         _loading = false;
-        RefreshDebugStatus();
         OnPropertyChanged(nameof(UseCustomKeystore));
-        OnPropertyChanged(nameof(UseDebugKeystore));
+        OnPropertyChanged(nameof(HasPersonalKeystore));
+        OnPropertyChanged(nameof(NeedsPersonalKeystore));
+        OnPropertyChanged(nameof(PersonalKeystoreStatus));
         OnPropertyChanged(nameof(DetectedJava));
     }
 
@@ -230,7 +300,9 @@ public sealed partial class SettingsViewModel : ObservableObject
         Status = "已保存  " + DateTime.Now.ToString("HH:mm:ss");
         Changed?.Invoke();
         OnPropertyChanged(nameof(UseCustomKeystore));
-        OnPropertyChanged(nameof(UseDebugKeystore));
+        OnPropertyChanged(nameof(HasPersonalKeystore));
+        OnPropertyChanged(nameof(NeedsPersonalKeystore));
+        OnPropertyChanged(nameof(PersonalKeystoreStatus));
     }
 
     partial void OnSelectedSectionChanged(SettingsSection value)
@@ -252,10 +324,10 @@ public sealed partial class SettingsViewModel : ObservableObject
     partial void OnZipalignChanged(bool value) => Persist();
     partial void OnSignOnExportChanged(bool value) => Persist();
     partial void OnSignModeLabelChanged(string value) => Persist();
-    partial void OnKeystorePathChanged(string value) => Persist();
-    partial void OnKeyAliasChanged(string value) => Persist();
-    partial void OnStorePasswordChanged(string value) => Persist();
-    partial void OnKeyPasswordChanged(string value) => Persist();
+    partial void OnKeystorePathChanged(string value) { KeystoreCheckStatus = ""; OnPropertyChanged(nameof(HasPersonalKeystore)); OnPropertyChanged(nameof(NeedsPersonalKeystore)); OnPropertyChanged(nameof(PersonalKeystoreStatus)); Persist(); }
+    partial void OnKeyAliasChanged(string value) { KeystoreCheckStatus = ""; OnPropertyChanged(nameof(HasPersonalKeystore)); OnPropertyChanged(nameof(NeedsPersonalKeystore)); OnPropertyChanged(nameof(PersonalKeystoreStatus)); Persist(); }
+    partial void OnStorePasswordChanged(string value) { KeystoreCheckStatus = ""; OnPropertyChanged(nameof(HasPersonalKeystore)); OnPropertyChanged(nameof(NeedsPersonalKeystore)); OnPropertyChanged(nameof(PersonalKeystoreStatus)); Persist(); }
+    partial void OnKeyPasswordChanged(string value) { KeystoreCheckStatus = ""; Persist(); }
     partial void OnSignV1Changed(bool value) => Persist();
     partial void OnSignV2Changed(bool value) => Persist();
     partial void OnSignV3Changed(bool value) => Persist();
@@ -265,6 +337,9 @@ public sealed partial class SettingsViewModel : ObservableObject
     partial void OnSearchLimitChanged(int value) => Persist();
     partial void OnJavaPathChanged(string value) => Persist();
     partial void OnJavaHeapChanged(string value) => Persist();
+
+    [RelayCommand]
+    private async Task CheckKeystoreAsync() => await CheckPersonalKeystoreAsync();
 
     [RelayCommand]
     private void BrowseExportDirectory()
@@ -281,13 +356,14 @@ public sealed partial class SettingsViewModel : ObservableObject
         var dlg = new OpenFileDialog
         {
             Title = "选择 Keystore",
-            Filter = "Keystore (*.jks;*.keystore)|*.jks;*.keystore|所有文件 (*.*)|*.*",
+            Filter = "Keystore (*.jks;*.keystore;*.p12;*.pkcs12)|*.jks;*.keystore;*.p12;*.pkcs12|所有文件 (*.*)|*.*",
             CheckFileExists = true
         };
         if (dlg.ShowDialog() == true)
         {
             KeystorePath = dlg.FileName;
-            SignModeLabel = "自定义 Keystore";
+            SignModeLabel = "个人 Keystore";
+            KeystoreCheckStatus = "";
         }
     }
 
@@ -315,68 +391,6 @@ public sealed partial class SettingsViewModel : ObservableObject
     }
 
     [RelayCommand]
-    private async Task GenerateDebugKeystoreAsync()
-    {
-        var keytool = EngineClient.FindKeytool(JavaPath);
-        if (keytool is null)
-        {
-            Status = "找不到 keytool。请先在「引擎」里指定 JDK。";
-            _log(Status);
-            return;
-        }
-
-        Directory.CreateDirectory(SettingsStore.KeysDirectory);
-        var dest = SettingsStore.DebugKeystorePath;
-        if (File.Exists(dest))
-        {
-            Status = "调试证书已存在，没有覆盖。";
-            RefreshDebugStatus();
-            return;
-        }
-
-        var psi = new ProcessStartInfo
-        {
-            FileName = keytool,
-            Arguments = "-genkeypair -keystore \"" + dest + "\" -alias apkeditor -storepass android -keypass android " +
-                        "-keyalg RSA -keysize 2048 -validity 10000 -dname \"CN=apkEditor Debug, OU=apkEditor, O=apkEditor, C=CN\"",
-            UseShellExecute = false,
-            CreateNoWindow = true,
-            RedirectStandardError = true,
-            RedirectStandardOutput = true
-        };
-        try
-        {
-            using var p = Process.Start(psi);
-            if (p is null)
-            {
-                Status = "无法启动 keytool";
-                return;
-            }
-            await p.WaitForExitAsync();
-            if (p.ExitCode != 0 || !File.Exists(dest))
-            {
-                var err = await p.StandardError.ReadToEndAsync();
-                Status = "生成失败：" + (string.IsNullOrWhiteSpace(err) ? $"exit {p.ExitCode}" : err.Trim());
-                _log(Status);
-                return;
-            }
-
-            if (string.IsNullOrWhiteSpace(KeyAlias)) KeyAlias = "apkeditor";
-            if (string.IsNullOrWhiteSpace(StorePassword)) StorePassword = "android";
-            if (string.IsNullOrWhiteSpace(KeyPassword)) KeyPassword = "android";
-            SignModeLabel = "调试证书";
-            RefreshDebugStatus();
-            Status = "已生成调试证书";
-            _log("调试证书：" + dest);
-        }
-        catch (Exception ex)
-        {
-            Status = "生成失败：" + ex.Message;
-            _log(Status);
-        }
-    }
-
-    [RelayCommand]
     private async Task RestartEngineAsync()
     {
         if (RestartEngineRequested is null) return;
@@ -399,9 +413,9 @@ public sealed partial class SettingsViewModel : ObservableObject
         ConfirmBeforeExport = true;
         Zipalign = true;
         SignOnExport = true;
-        SignModeLabel = "调试证书";
+        SignModeLabel = "个人 Keystore";
         KeystorePath = "";
-        KeyAlias = "apkeditor";
+        KeyAlias = "";
         StorePassword = "";
         KeyPassword = "";
         SignV1 = true;
@@ -415,15 +429,6 @@ public sealed partial class SettingsViewModel : ObservableObject
         JavaHeap = "4g";
         _loading = false;
         Persist();
-        RefreshDebugStatus();
         Status = "已恢复默认设置";
-    }
-
-    private void RefreshDebugStatus()
-    {
-        DebugKeyStatus = File.Exists(SettingsStore.DebugKeystorePath)
-            ? "调试证书已就绪  ·  " + SettingsStore.DebugKeystorePath
-            : "还没有调试证书，可点下面生成（密码 android / 别名 apkeditor）";
-        OnPropertyChanged(nameof(DebugKeyStatus));
     }
 }

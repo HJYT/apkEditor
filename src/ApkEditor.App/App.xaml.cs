@@ -18,7 +18,19 @@ public partial class App : Application
         MainWindow = window;
         window.Show();
         var isPreview = e.Args.Any(a => a.StartsWith("--preview", StringComparison.OrdinalIgnoreCase));
-        await _vm.InitializeAsync(openLast: !isPreview);
+        var shouldOpenLast = !isPreview && _vm.Prefs.OpenLastApk && _vm.Recent.Count > 0;
+        await _vm.InitializeAsync(openLast: false);
+
+        if (!isPreview)
+        {
+            if (!await _vm.EnsurePersonalKeystoreAsync(window))
+            {
+                window.Close();
+                return;
+            }
+
+            if (shouldOpenLast) await _vm.OpenPathAsync(_vm.Recent[0]);
+        }
 
         var previewIdx = Array.FindIndex(e.Args, a => a.Equals("--preview", StringComparison.OrdinalIgnoreCase));
         var previewOut = previewIdx >= 0 && previewIdx + 1 < e.Args.Length ? e.Args[previewIdx + 1] : null;

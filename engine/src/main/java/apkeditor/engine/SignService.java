@@ -1,6 +1,7 @@
 package apkeditor.engine;
 
 import com.android.apksig.ApkSigner;
+import com.android.apksig.ApkVerifier;
 import com.google.gson.JsonObject;
 
 import java.io.InputStream;
@@ -24,7 +25,7 @@ final class SignService {
         if (req == null || !req.has("sign") || !req.get("sign").isJsonObject()) return null;
         JsonObject s = req.getAsJsonObject("sign");
         String ks = str(s, "keystore");
-        if (ks.isBlank()) return null;
+        if (ks.isBlank()) throw new IllegalArgumentException("签名配置缺少 keystore");
         String alias = str(s, "alias");
         String store = str(s, "storePassword");
         String key = str(s, "keyPassword");
@@ -37,8 +38,15 @@ final class SignService {
 
     static void require(Config cfg) throws Exception {
         if (cfg == null) throw new IllegalArgumentException("转换需要签名配置");
+        if (!cfg.v1 && !cfg.v2 && !cfg.v3)
+            throw new IllegalArgumentException("请至少启用一种签名方案（V1、V2 或 V3）");
         if (!Files.isRegularFile(cfg.keystore))
             throw new IllegalArgumentException("找不到 keystore：" + cfg.keystore);
+    }
+
+    static String validate(Config cfg) throws Exception {
+        require(cfg);
+        return load(cfg).subject;
     }
 
     static void signApk(Path src, Path dst, Config cfg) throws Exception {
@@ -57,6 +65,26 @@ final class SignService {
         }
     }
 
+    /** Sign an APK that is already zipaligned. Used by workspace export. */
+    static String signFile(Path src, Path dst, Config cfg) throws Exception {
+        require(cfg);
+        Path staged = Files.createTempFile(dst.getParent(), "apkeditor-", ".signed.tmp");
+        try {
+            String identity = doSign(src, staged, cfg);
+            var result = new ApkVerifier.Builder(staged.toFile()).build().verify();
+            if (!result.isVerified())
+                throw new IllegalArgumentException("APK 验签失败，请检查签名方案与最低 SDK：" + result.getAllErrors());
+            List<String> schemes = new ArrayList<>();
+            if (result.isVerifiedUsingV1Scheme()) schemes.add("V1");
+            if (result.isVerifiedUsingV2Scheme()) schemes.add("V2");
+            if (result.isVerifiedUsingV3Scheme()) schemes.add("V3");
+            Files.move(staged, dst, StandardCopyOption.REPLACE_EXISTING);
+            return identity + "  已验签 " + String.join("/", schemes);
+        } finally {
+            Files.deleteIfExists(staged);
+        }
+    }
+
     static void signInPlace(Path apk, Config cfg) throws Exception {
         Path tmp = apk.resolveSibling(apk.getFileName().toString() + ".signed.tmp");
         try {
@@ -67,7 +95,7 @@ final class SignService {
         }
     }
 
-    private static void doSign(Path src, Path dst, Config cfg) throws Exception {
+    private static String doSign(Path src, Path dst, Config cfg) throws Exception {
         Identity id = load(cfg);
         ApkSigner.SignerConfig signerConfig = new ApkSigner.SignerConfig.Builder(
                 "CERT", id.key, id.certs).build();
@@ -81,7 +109,8 @@ final class SignService {
                 .setV4SigningEnabled(false)
                 .build()
                 .sign();
-        System.err.println("format: signed " + dst.getFileName() + "  " + id.subject);
+        System.err.println("signed " + dst.getFileName() + "  " + id.subject);
+        return id.subject;
     }
 
     private static Identity load(Config cfg) throws Exception {

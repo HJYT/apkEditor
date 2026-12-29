@@ -23,7 +23,7 @@ public static class ClassTreeBuilder
 {
     public static List<ClassNode> Build(IEnumerable<(string Dex, string Type)> classes)
     {
-        var rootMap = new Dictionary<string, ClassNode>(StringComparer.Ordinal);
+        var roots = new List<ClassNode>();
         var packages = new Dictionary<string, ClassNode>(StringComparer.Ordinal);
 
         foreach (var (dex, type) in classes)
@@ -47,7 +47,7 @@ public static class ClassTreeBuilder
                         Parent = parent
                     };
                     packages[acc] = pkg;
-                    if (parent is null) rootMap.TryAdd(acc, pkg);
+                    if (parent is null) roots.Add(pkg);
                     else parent.Children.Add(pkg);
                 }
                 parent = pkg;
@@ -62,11 +62,10 @@ public static class ClassTreeBuilder
                 IsPackage = false,
                 Parent = parent
             };
-            if (parent is null) rootMap.TryAdd(pretty, cls);
+            if (parent is null) roots.Add(cls);
             else parent.Children.Add(cls);
         }
 
-        var roots = rootMap.Values.ToList();
         foreach (var r in roots) Compact(r);
         Sort(roots);
         return roots;
@@ -123,7 +122,8 @@ public static class ClassTreeBuilder
     private static void Sort(List<ClassNode> nodes)
     {
         nodes.Sort(Compare);
-        foreach (var n in nodes) Sort(n.Children);
+        foreach (var n in nodes)
+            if (n.Children.Count > 1) Sort(n.Children);
     }
 
     private static int Compare(ClassNode a, ClassNode b)

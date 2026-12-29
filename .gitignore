@@ -4,6 +4,7 @@
 *.suo
 bin/
 obj/
+TestResults/
 engine/build/
 engine/.gradle/
 engine/.idea/
@@ -14,4 +15,6 @@ engine/.idea/
 *.apkm
 *.obb
 *.aspk
+!rules/**
 dist/
+*.png

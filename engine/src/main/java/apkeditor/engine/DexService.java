@@ -251,24 +251,31 @@ final class DexService {
         boolean wantField = scopeBlankOr(scope, "field", "all", "全部", "字段", "field name", "字段名");
         boolean wantString = scopeBlankOr(scope, "string", "all", "全部", "字符串");
         List<Hit> hits = new ArrayList<>();
-        for (ClassDef c : file.getClasses()) {
-            if (hits.size() >= cap) break;
-            String type = c.getType();
-            String pretty = pretty(type);
-            if (wantClass && (type.toLowerCase(Locale.ROOT).contains(q) || pretty.toLowerCase(Locale.ROOT).contains(q))) {
-                hits.add(new Hit("class", dexName, type, simpleName(pretty), pretty));
-            }
-            if (wantMethod) {
-                addMethodHits(c.getDirectMethods(), dexName, type, pretty, q, cap, hits);
-                addMethodHits(c.getVirtualMethods(), dexName, type, pretty, q, cap, hits);
-            }
-            if (wantField) {
-                addFieldHits(c.getStaticFields(), dexName, type, pretty, q, cap, hits);
-                addFieldHits(c.getInstanceFields(), dexName, type, pretty, q, cap, hits);
+        if (wantClass || wantMethod || wantField) {
+            for (ClassDef c : file.getClasses()) {
+                if (hits.size() >= cap) break;
+                String type = c.getType();
+                String pretty = pretty(type);
+                if (wantClass && containsIgnoreCase(type, q, pretty)) {
+                    hits.add(new Hit("class", dexName, type, simpleName(pretty), pretty));
+                }
+                if (wantMethod) {
+                    addMethodHits(c.getDirectMethods(), dexName, type, pretty, q, cap, hits);
+                    addMethodHits(c.getVirtualMethods(), dexName, type, pretty, q, cap, hits);
+                }
+                if (wantField) {
+                    addFieldHits(c.getStaticFields(), dexName, type, pretty, q, cap, hits);
+                    addFieldHits(c.getInstanceFields(), dexName, type, pretty, q, cap, hits);
+                }
             }
         }
         if (wantString && hits.size() < cap) collectStrings(dexName, q, cap, hits);
         return hits;
+    }
+
+    private static boolean containsIgnoreCase(String type, String qLower, String pretty) {
+        return type.toLowerCase(Locale.ROOT).contains(qLower)
+                || pretty.toLowerCase(Locale.ROOT).contains(qLower);
     }
 
     private static void addMethodHits(Iterable<? extends Method> group, String dexName, String type, String pretty,
@@ -295,19 +302,17 @@ final class DexService {
     }
 
     private void collectStrings(String dexName, String q, int cap, List<Hit> hits) {
-        try {
-            Object section = file.getClass().getMethod("getStringSection").invoke(file);
-            if (!(section instanceof Iterable<?> it)) return;
-            for (Object item : it) {
-                if (hits.size() >= cap) return;
-                String s = item == null ? "" : item.toString();
-                if (s.length() > 400 || s.length() < 2) continue;
-                if (s.toLowerCase(Locale.ROOT).contains(q)) {
-                    hits.add(new Hit("string", dexName, "", s, s));
-                }
+        var section = file.getStringSection();
+        int n = section.size();
+        for (int i = 0; i < n; i++) {
+            if (hits.size() >= cap) return;
+            String s = section.get(i);
+            if (s == null) continue;
+            int len = s.length();
+            if (len > 400 || len < 2) continue;
+            if (s.toLowerCase(Locale.ROOT).contains(q)) {
+                hits.add(new Hit("string", dexName, "", s, s));
             }
-        } catch (Exception ignored) {
-            // string section API varies by smali build; class/method hits still work
         }
     }
 

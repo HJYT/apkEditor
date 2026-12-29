@@ -27,7 +27,14 @@ public static class RuleStore
         }
 
         add(Path.Combine(AppContext.BaseDirectory, "rules"));
+        add(Path.Combine(Directory.GetCurrentDirectory(), "rules", "samples"));
         add(Path.Combine(Directory.GetCurrentDirectory(), "rules"));
+        var cur = new DirectoryInfo(AppContext.BaseDirectory);
+        for (var i = 0; i < 8 && cur is not null; i++, cur = cur.Parent)
+        {
+            add(Path.Combine(cur.FullName, "rules", "samples"));
+            add(Path.Combine(cur.FullName, "rules"));
+        }
         add(UserDirectory);
         return list;
     }
@@ -52,6 +59,19 @@ public static class RuleStore
                     // skip a bad sample rather than failing the toolbox
                 }
             }
+        }
+
+        if (byId.Count == 0)
+        {
+            byId["sample-return-true"] = new PatchRule
+            {
+                Id = "sample-return-true",
+                Name = "示例：方法恒返回 true",
+                Description = "把 match.class / method 改成目标后再运行。",
+                Enabled = false,
+                Match = new RuleMatch { Class = "Lcom/example/LicenseChecker;", Method = "isLicensed", Proto = "()Z" },
+                Action = new RuleAction { Type = "return-true" }
+            };
         }
 
         return byId.Values.OrderBy(r => r.Name, StringComparer.CurrentCultureIgnoreCase).ToList();

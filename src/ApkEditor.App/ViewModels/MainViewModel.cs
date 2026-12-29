@@ -1,6 +1,8 @@
 using System.Collections.ObjectModel;
 using System.IO;
 using System.Text.Json;
+using System.Windows;
+using System.Windows.Threading;
 using ApkEditor.Core;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
@@ -13,14 +15,35 @@ public sealed partial class MainViewModel : ObservableObject, IAsyncDisposable, 
     private static readonly string RecentPath =
         Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "apkEditor", "recent.json");
 
+    private bool _rulesModified;
+
     public MainViewModel()
     {
         Engine = new EngineClient();
         Engine.Log += AppendLog;
         Prefs = new SettingsViewModel(AppendLog);
+        Prefs.SetSigningChecker(async sign =>
+        {
+            try
+            {
+                await Engine.CheckSigningAsync(sign);
+                return null;
+            }
+            catch (Exception ex)
+            {
+                return ex.Message;
+            }
+        });
         Prefs.RestartEngineRequested += RestartEngineAsync;
         Dex = new DexEditorViewModel(Engine, AppendLog, () => Prefs.SearchLimit, () => Prefs.AutoSaveSmali);
         Rules = new RulesViewModel(Engine, AppendLog);
+        Rules.RulesApplied += () =>
+        {
+            _rulesModified = true;
+            if (Apk is not null) Apk.Dirty = true;
+            RefreshDirty();
+            AppendLog("规则已修改 DEX，导出时将使用设置中的证书签名并验签。");
+        };
         Manifest = new ManifestViewModel(Engine, AppendLog, RefreshDirty);
         Format = new FormatViewModel(Engine, AppendLog, Prefs);
         Format.BusyChanged += (on, text) =>
@@ -86,10 +109,10 @@ public sealed partial class MainViewModel : ObservableObject, IAsyncDisposable, 
     public string Subtitle => Module switch
     {
         ModuleKind.Workspace => "打开 APK，浏览包内文件",
-        ModuleKind.Dex => "用 smali/baksmali 写 DEX，和 MP Manager 的 Dex Editor++ 同一套管线",
+        ModuleKind.Dex => "用 smali/baksmali 读写 DEX",
         ModuleKind.Rules => "按类名和方法名一键改一批包",
         ModuleKind.Manifest => "解码二进制 AXML，改权限、组件和应用属性，再写回 APK",
-        ModuleKind.Format => "五个转换各自独立：分包互转、APK+OBB 打包，完成后按设置里的证书签名",
+        ModuleKind.Format => "分包互转和 APK+OBB 打包各自独立，完成后按设置里的证书签名。APK → XAPK 待完成",
         ModuleKind.Settings => "签名、导出路径、编辑器和 Java 引擎",
         _ => ComingSoon.Summary
     };
@@ -104,6 +127,31 @@ public sealed partial class MainViewModel : ObservableObject, IAsyncDisposable, 
     public string FileLine => Apk is null ? "" : $"{Apk.EntryCount:N0} 个文件";
     public string DirtyLabel => Apk is { Dirty: true } || Dex.ClassDirty || Manifest.Dirty ? "有未导出的修改" : "未修改";
     public bool IsDirty => Apk is { Dirty: true } || Dex.ClassDirty || Manifest.Dirty;
+
+    public async Task<bool> EnsurePersonalKeystoreAsync(Window owner)
+    {
+        var existingError = await Prefs.ValidatePersonalKeystoreAsync();
+        if (existingError is null) return true;
+
+        SelectedNav = Nav.First(n => n.Id == ModuleKind.Settings);
+        Prefs.Select("sign");
+        Banner = "首次使用必须导入个人 Keystore，之后签名都会使用这份证书。";
+        while (true)
+        {
+            var setup = new KeystoreSetupWindow(Prefs) { Owner = owner };
+            if (setup.ShowDialog() != true) return false;
+
+            var error = await Prefs.ValidatePersonalKeystoreAsync();
+            if (error is null)
+            {
+                Banner = null;
+                AppendLog("已导入个人 Keystore，后续签名将使用该证书。");
+                return true;
+            }
+
+            MessageBox.Show(owner, error, "无法导入 Keystore", MessageBoxButton.OK, MessageBoxImage.Warning);
+        }
+    }
 
     public async Task InitializeAsync(bool openLast = true)
     {
@@ -193,6 +241,7 @@ public sealed partial class MainViewModel : ObservableObject, IAsyncDisposable, 
         try
         {
             Apk = await Engine.OpenAsync(path);
+            _rulesModified = false;
             Remember(path);
             AppendLog($"已打开 {Apk.FileName}  ·  {Apk.PackageName}  ·  {DexLine}");
             Module = ModuleKind.Workspace;
@@ -250,17 +299,27 @@ public sealed partial class MainViewModel : ObservableObject, IAsyncDisposable, 
         }
 
         Busy = true;
-        BusyText = "正在写出 APK…";
+        var shouldSign = Prefs.SignOnExport || _rulesModified;
+        BusyText = shouldSign ? "正在写出并签名…" : "正在写出 APK…";
         try
         {
-            var result = await Engine.ExportAsync(dest, Prefs.Zipalign);
+            object? sign = null;
+            if (shouldSign)
+            {
+                await Prefs.EnsureSigningKeystoreAsync();
+                sign = Prefs.SignPayload();
+            }
+            var result = await Engine.ExportAsync(dest, Prefs.Zipalign, sign);
+            if (shouldSign && !result.Signed)
+                throw new InvalidOperationException("引擎返回了未签名的 APK，请检查签名配置和引擎版本。");
             var alignNote = result.Zipalign
                 ? $"  ·  zipalign 跟随原包（STORED {result.Stored} / DEFLATE {result.Deflated}"
                   + (result.SoAlign > 0 ? $" / so {result.SoAlign}" : "")
                   + ")"
                 : "  ·  未 zipalign";
-            var signNote = Prefs.SignOnExport
-                ? $"  ·  签名 {Prefs.SignModeLabel}（V1 {OnOff(Prefs.SignV1)} / V2 {OnOff(Prefs.SignV2)} / V3 {OnOff(Prefs.SignV3)}）"
+            var signNote = result.Signed
+                ? $"  ·  已签名 {Prefs.SignModeLabel}"
+                  + (string.IsNullOrWhiteSpace(result.Signer) ? "" : $"  {result.Signer}")
                 : "  ·  未签名";
             AppendLog($"已导出 {result.Out}  ·  替换 {result.Replaced} 项{alignNote}{signNote}");
             Banner = null;
@@ -336,11 +395,15 @@ public sealed partial class MainViewModel : ObservableObject, IAsyncDisposable, 
 
     public void AppendLog(string text)
     {
-        System.Windows.Application.Current.Dispatcher.Invoke(() =>
+        var dispatcher = System.Windows.Application.Current?.Dispatcher;
+        if (dispatcher is null) return;
+        void add()
         {
             Logs.Add(new LogLine { Text = text });
             while (Logs.Count > 300) Logs.RemoveAt(0);
-        });
+        }
+        if (dispatcher.CheckAccess()) add();
+        else dispatcher.BeginInvoke(add, DispatcherPriority.Background);
     }
 
     public void RefreshDirty()
@@ -484,7 +547,6 @@ public sealed partial class MainViewModel : ObservableObject, IAsyncDisposable, 
 
     private static string EmptyDash(string? s) => string.IsNullOrWhiteSpace(s) ? "—" : s;
 
-    private static string OnOff(bool on) => on ? "开" : "关";
 
     public void Dispose() => Engine.Dispose();
 

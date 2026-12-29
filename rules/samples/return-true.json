@@ -1,0 +1,14 @@
+{
+  "id": "sample-return-true",
+  "name": "示例：方法恒返回 true",
+  "description": "把指定类里的指定方法替换成 return true。把 match.class / method 改成你的目标后再运行。",
+  "enabled": false,
+  "match": {
+    "class": "Lcom/example/LicenseChecker;",
+    "method": "isLicensed",
+    "proto": "()Z"
+  },
+  "action": {
+    "type": "return-true"
+  }
+}

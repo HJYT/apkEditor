@@ -30,6 +30,7 @@ final class ApkWorkspace {
     private Map<String, Integer> manifestAttrIds = new LinkedHashMap<>();
     private byte[] manifestBytes;
     private boolean manifestDirty;
+    private boolean rulesModified;
 
     synchronized void open(Path path) throws Exception {
         close();
@@ -205,6 +206,7 @@ final class ApkWorkspace {
             if (r.dex() != null) je.addProperty("dex", r.dex());
             if (r.type() != null) je.addProperty("type", r.type());
             arr.add(je);
+            if (r.ok() && r.dex() != null) rulesModified = true;
             if (r.ok()) ok++;
             else fail++;
         }
@@ -216,9 +218,11 @@ final class ApkWorkspace {
         return o;
     }
 
-    synchronized JsonObject export(Path out, boolean zipalign) throws IOException {
+    synchronized JsonObject export(Path out, boolean zipalign, SignService.Config sign) throws Exception {
         requireOpen();
         if (out == null) throw new IOException("没有输出路径");
+        Path dest = out.toAbsolutePath().normalize();
+        if (dest.equals(apk)) throw new IOException("不要覆盖正在打开的原 APK");
         Map<String, byte[]> replacements = new LinkedHashMap<>();
         for (Map.Entry<String, DexService> d : dex.entrySet()) {
             if (Boolean.TRUE.equals(dirty.get(d.getKey()))) {
@@ -228,15 +232,30 @@ final class ApkWorkspace {
         if (manifestDirty && manifestBytes != null) {
             replacements.put("AndroidManifest.xml", manifestBytes);
         }
-        ApkZipAlign.Stats stats = ApkIo.rebuild(apk, out, replacements, zipalign);
-        JsonObject o = new JsonObject();
-        o.addProperty("out", out.toAbsolutePath().normalize().toString());
-        o.addProperty("replaced", replacements.size());
-        o.addProperty("zipalign", stats.zipalign());
-        o.addProperty("stored", stats.stored());
-        o.addProperty("deflated", stats.deflated());
-        o.addProperty("soAlign", stats.soAlign());
-        return o;
+        boolean doSign = sign != null;
+        if (rulesModified && !doSign)
+            throw new IOException("规则修改后需要签名，请在设置中配置证书。");
+        if (doSign) SignService.require(sign);
+        boolean align = zipalign || doSign;
+        Path tmp = doSign ? Files.createTempFile(dest.getParent(), "apkeditor-", ".unsigned.tmp") : null;
+        Path built = tmp != null ? tmp : dest;
+        try {
+            ApkZipAlign.Stats stats = ApkIo.rebuild(apk, built, replacements, align);
+            String signer = "";
+            if (doSign) signer = SignService.signFile(built, dest, sign);
+            JsonObject o = new JsonObject();
+            o.addProperty("out", dest.toString());
+            o.addProperty("replaced", replacements.size());
+            o.addProperty("zipalign", stats.zipalign());
+            o.addProperty("stored", stats.stored());
+            o.addProperty("deflated", stats.deflated());
+            o.addProperty("soAlign", stats.soAlign());
+            o.addProperty("signed", doSign);
+            if (!signer.isBlank()) o.addProperty("signer", signer);
+            return o;
+        } finally {
+            if (tmp != null) Files.deleteIfExists(tmp);
+        }
     }
 
     synchronized void close() {
@@ -244,6 +263,7 @@ final class ApkWorkspace {
         entries.clear();
         dex.clear();
         dirty.clear();
+        rulesModified = false;
         packageName = versionName = versionCode = label = minSdk = targetSdk = "";
         manifestXml = "";
         manifestAttrIds.clear();

@@ -1,0 +1,16 @@
+{
+  "id": "sample-replace-method-body",
+  "name": "示例：替换方法体",
+  "description": "把指定方法体换成自定义 smali。把 match.class / method 和 action.smali 改成你的目标后再运行。",
+  "enabled": false,
+  "match": {
+    "class": "Lcom/example/Foo;",
+    "method": "bar",
+    "proto": "()V"
+  },
+  "action": {
+    "type": "replace-method-body",
+    "smali": "    .locals 0\n    return-void",
+    "registers": 0
+  }
+}

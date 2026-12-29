@@ -30,10 +30,10 @@ import java.util.zip.ZipFile;
 import java.util.zip.ZipOutputStream;
 
 /**
- * APKS / XAPK / APK conversion. APKS→XAPK follows the APKPure layout in
- * google_play_installer's Packager; APKS/XAPK→APK uses ARSCLib merge like ApkMerger.
- * APK+OBB packing puts OBB at Android/obb/&lt;package&gt;/ so round-trip into XAPK keeps expansions
- * (the downloader's .apks itself is APKs-only; this tool keeps OBB inside .apks as well).
+ * APKS / XAPK / APK conversion. APKS→XAPK writes the common XAPK layout
+ * (APKs, manifest.json, optional icon). APKS/XAPK→APK uses ARSCLib merge.
+ * APK+OBB packing puts OBB at Android/obb/&lt;package&gt;/.
+ * APK→XAPK is not finished yet and is rejected by convert().
  */
 final class FormatService {
     private static final Set<String> ABI = Set.of(
@@ -119,7 +119,10 @@ final class FormatService {
         SignService.require(sign);
         List<Path> extraObbs = extraObbs(req);
 
-        if ("apk".equals(kind) && ("apks".equals(target) || "xapk".equals(target))) {
+        if ("apk".equals(kind) && "xapk".equals(target)) {
+            throw new IOException("APK → XAPK 尚未完成");
+        }
+        if ("apk".equals(kind) && "apks".equals(target)) {
             packLoose(src, extraObbs, target, out, compress, sign);
         } else if ("xapk".equals(target)) {
             if (!"apks".equals(kind) && !"xapk".equals(kind))

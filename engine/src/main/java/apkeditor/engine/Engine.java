@@ -28,7 +28,14 @@ final class Engine {
                 yield workspace.applyRules(rules);
             }
             case "export" -> workspace.export(path(req, "out"),
-                    !req.has("zipalign") || req.get("zipalign").getAsBoolean());
+                    !req.has("zipalign") || req.get("zipalign").getAsBoolean(),
+                    SignService.parse(req));
+            case "check-signing" -> {
+                SignService.Config config = SignService.parse(req);
+                JsonObject o = new JsonObject();
+                o.addProperty("signer", SignService.validate(config));
+                yield o;
+            }
             case "manifest" -> workspace.manifest(req.has("reload") && req.get("reload").getAsBoolean());
             case "save-manifest", "save_manifest" -> workspace.saveManifest(str(req, "xml"));
             case "inspect-bundle", "inspect_bundle" -> FormatService.inspect(path(req, "path"));

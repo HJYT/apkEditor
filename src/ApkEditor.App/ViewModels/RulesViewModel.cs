@@ -16,6 +16,7 @@ public sealed partial class RulesViewModel : ObservableObject
         Reload();
     }
 
+    public event Action? RulesApplied;
     public Action<string> Log { get; }
     public ObservableCollection<PatchRule> Rules { get; } = [];
     public ObservableCollection<RuleHit> LastHits { get; } = [];
@@ -125,6 +126,8 @@ public sealed partial class RulesViewModel : ObservableObject
         try
         {
             var result = await _engine.ApplyRulesAsync(batch);
+            if (result.Results.Any(hit => hit.Ok && hit.Dex is not null))
+                RulesApplied?.Invoke();
             foreach (var hit in result.Results) LastHits.Add(hit);
             Status = $"完成  成功 {result.Ok}  ·  失败 {result.Fail}";
             Log(Status);

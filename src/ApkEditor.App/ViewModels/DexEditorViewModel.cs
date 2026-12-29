@@ -10,8 +10,11 @@ public sealed partial class DexEditorViewModel : ObservableObject
     private readonly EngineClient _engine;
     private readonly Func<int> _searchLimit;
     private readonly Func<bool> _autoSave;
-    private readonly List<(string Dex, string Type)> _allClasses = [];
+    // Published arrays are never mutated, so background searches can share them.
+    private (string Dex, string Type)[] _allClasses = [];
+    private int _treeGen;
     private bool _loadingTree;
+    private int _filterGen;
 
     public DexEditorViewModel(EngineClient engine, Action<string> log, Func<int>? searchLimit = null, Func<bool>? autoSave = null)
     {
@@ -40,6 +43,7 @@ public sealed partial class DexEditorViewModel : ObservableObject
     [ObservableProperty] private string _classMeta = "打开 APK 后，从左侧包树进入。";
     [ObservableProperty] private bool _classDirty;
     [ObservableProperty] private bool _busy;
+    [ObservableProperty] private string _busyText = "";
     [ObservableProperty] private MethodRow? _selectedMethod;
     [ObservableProperty] private string _searchScope = "类名";
     [ObservableProperty] private string _searchStatus = "";
@@ -50,16 +54,22 @@ public sealed partial class DexEditorViewModel : ObservableObject
 
     public void Reset(ApkInfo? apk)
     {
+        _treeGen++;
+        Busy = false;
+        BusyText = "";
+        _allClasses = [];
         DexFiles.Clear();
         DexOptions.Clear();
         Tree.Clear();
         Methods.Clear();
         SearchHits.Clear();
-        _allClasses.Clear();
         SelectedClass = null;
         SmaliText = "";
         ClassDirty = false;
         ShowSearchResults = false;
+        SearchStatus = "";
+        Interlocked.Increment(ref _filterGen);
+        ClassFilter = "";
         ClassTitle = "选择一个类";
         ClassMeta = apk is null ? "还没有打开 APK。" : "正在加载类树…";
         if (apk is null) return;
@@ -80,31 +90,47 @@ public sealed partial class DexEditorViewModel : ObservableObject
 
     partial void OnSelectedDexNameChanged(string value)
     {
+        Interlocked.Increment(ref _filterGen);
         SelectedDex = DexFiles.FirstOrDefault(d => d.Name == value);
-        if (!_loadingTree && _allClasses.Count > 0) RebuildTree();
+        ResetSearchResults();
+        if (!_loadingTree && _allClasses.Length > 0) RebuildTree();
+        if (IsNameFilter && !string.IsNullOrWhiteSpace(ClassFilter) && _allClasses.Length > 0)
+            _ = SearchClassesLocalAsync();
     }
 
     partial void OnClassFilterChanged(string value)
     {
-        if (IsNameFilter) ApplyNameFilter();
+        var gen = Interlocked.Increment(ref _filterGen);
+        if (!IsNameFilter || string.IsNullOrWhiteSpace(value))
+        {
+            ResetSearchResults();
+            return;
+        }
+        _ = DebouncedClassSearchAsync(gen);
     }
 
     partial void OnSearchScopeChanged(string value)
     {
+        var gen = Interlocked.Increment(ref _filterGen);
         OnPropertyChanged(nameof(IsNameFilter));
+        ResetSearchResults();
+        if (IsNameFilter && !string.IsNullOrWhiteSpace(ClassFilter))
+            _ = DebouncedClassSearchAsync(gen);
+    }
+
+    private void ResetSearchResults()
+    {
         SearchHits.Clear();
         ShowSearchResults = false;
-        if (IsNameFilter) ApplyNameFilter();
+        SearchStatus = "";
     }
 
     [RelayCommand]
     private void ClearSearch()
     {
-        SearchHits.Clear();
-        ShowSearchResults = false;
-        SearchStatus = "";
+        Interlocked.Increment(ref _filterGen);
+        ResetSearchResults();
         ClassFilter = "";
-        ApplyNameFilter();
     }
 
     partial void OnSelectedClassChanged(string? value) => _ = LoadClassAsync(value);
@@ -138,40 +164,122 @@ public sealed partial class DexEditorViewModel : ObservableObject
         var q = ClassFilter?.Trim() ?? "";
         if (q.Length == 0)
         {
-            SearchHits.Clear();
-            ShowSearchResults = false;
-            SearchStatus = "";
-            ApplyNameFilter();
+            Interlocked.Increment(ref _filterGen);
+            ResetSearchResults();
             return;
         }
 
         if (IsNameFilter)
         {
-            ApplyNameFilter();
+            await SearchClassesLocalAsync();
             return;
         }
 
         if (!_engine.IsRunning) return;
         Busy = true;
+        var gen = Interlocked.Increment(ref _filterGen);
+        BusyText = "正在搜索…";
+        SearchStatus = "正在搜索…";
         SearchHits.Clear();
         try
         {
             var dex = SelectedDexName == "全部 DEX" ? "" : SelectedDexName;
             var result = await _engine.SearchAsync(dex, q, SearchScope, _searchLimit());
+            if (gen != _filterGen) return;
             foreach (var hit in result.Hits) SearchHits.Add(hit);
             ShowSearchResults = true;
-            SearchStatus = $"找到 {result.Count} 条";
+            SearchStatus = result.Count >= _searchLimit()
+                ? $"找到 {result.Count} 条（已截断）"
+                : $"找到 {result.Count} 条";
             Log($"搜索「{q}」({SearchScope})  {result.Count} 条");
         }
         catch (Exception ex)
         {
+            if (gen != _filterGen) return;
             SearchStatus = "搜索失败：" + ex.Message;
             Log(SearchStatus);
         }
         finally
         {
             Busy = false;
+            BusyText = "";
         }
+    }
+
+    private async Task DebouncedClassSearchAsync(int gen)
+    {
+        await Task.Delay(280);
+        if (gen != _filterGen) return;
+        await SearchClassesLocalAsync();
+    }
+
+    private async Task SearchClassesLocalAsync()
+    {
+        var q = ClassFilter?.Trim() ?? "";
+        if (q.Length == 0)
+        {
+            ResetSearchResults();
+            return;
+        }
+
+        var cap = Math.Clamp(_searchLimit(), 1, 800);
+        var dexFilter = SelectedDexName == "全部 DEX" ? "" : SelectedDexName;
+        var gen = Interlocked.Increment(ref _filterGen);
+        var snapshot = _allClasses;
+        List<SearchHit> hits;
+        try
+        {
+            hits = await Task.Run(() => MatchClasses(snapshot, q, dexFilter, cap));
+        }
+        catch (Exception ex)
+        {
+            if (gen != _filterGen) return;
+            SearchStatus = "搜索失败：" + ex.Message;
+            return;
+        }
+
+        if (gen != _filterGen) return;
+        SearchHits.Clear();
+        foreach (var hit in hits) SearchHits.Add(hit);
+        ShowSearchResults = true;
+        SearchStatus = hits.Count >= cap ? $"找到 {hits.Count} 条（已截断）" : $"找到 {hits.Count} 条";
+    }
+
+    private static List<SearchHit> MatchClasses(
+        (string Dex, string Type)[] classes, string q, string dexFilter, int cap)
+    {
+        var list = new List<SearchHit>(Math.Min(cap, 64));
+        // DEX uses slash separators. Convert the query once and format only candidates.
+        var descriptorQuery = q.Replace('.', '/');
+        foreach (var (dex, type) in classes)
+        {
+            if (list.Count >= cap) break;
+            if (dexFilter.Length > 0 && !string.Equals(dex, dexFilter, StringComparison.Ordinal)) continue;
+            var direct = type.Contains(q, StringComparison.OrdinalIgnoreCase);
+            if (!direct)
+            {
+                if (descriptorQuery == q) continue;
+                if (!type.Contains(descriptorQuery, StringComparison.OrdinalIgnoreCase) && !type.Contains('.'))
+                    continue;
+            }
+
+            var pretty = DexPretty(type);
+            if (!direct && !pretty.Contains(q, StringComparison.OrdinalIgnoreCase)) continue;
+
+            var name = pretty;
+            var dot = pretty.LastIndexOf('.');
+            if (dot >= 0 && dot < pretty.Length - 1) name = pretty[(dot + 1)..];
+            list.Add(new SearchHit
+            {
+                Kind = "class",
+                Dex = dex,
+                Type = type,
+                Name = name,
+                Preview = pretty
+            });
+        }
+
+        return list;
     }
 
     [RelayCommand]
@@ -198,25 +306,36 @@ public sealed partial class DexEditorViewModel : ObservableObject
     {
         if (!_engine.IsRunning) return;
         Busy = true;
+        var generation = _treeGen;
+        BusyText = "正在加载包树…";
         try
         {
-            _allClasses.Clear();
+            var classes = new List<(string Dex, string Type)>();
             foreach (var dex in DexFiles.ToList())
             {
                 var list = await _engine.ClassesAsync(dex.Name);
-                foreach (var type in list.Classes) _allClasses.Add((dex.Name, type));
+                if (generation != _treeGen) return;
+                foreach (var type in list.Classes) classes.Add((dex.Name, type));
             }
+            _allClasses = classes.ToArray();
             RebuildTree();
-            ClassMeta = $"包树  ·  {_allClasses.Count:N0} 个类";
-            Log($"已加载类树，共 {_allClasses.Count:N0} 个类");
+            ClassMeta = $"包树  ·  {_allClasses.Length:N0} 个类";
+            Log($"已加载类树，共 {_allClasses.Length:N0} 个类");
+            if (IsNameFilter && !string.IsNullOrWhiteSpace(ClassFilter))
+                await SearchClassesLocalAsync();
         }
         catch (Exception ex)
         {
+            if (generation != _treeGen) return;
             Log("加载类树失败：" + ex.Message);
         }
         finally
         {
-            Busy = false;
+            if (generation == _treeGen)
+            {
+                Busy = false;
+                BusyText = "";
+            }
         }
     }
 
@@ -227,18 +346,6 @@ public sealed partial class DexEditorViewModel : ObservableObject
         if (!string.IsNullOrWhiteSpace(SelectedDexName) && SelectedDexName != "全部 DEX")
             src = _allClasses.Where(c => c.Dex == SelectedDexName);
         foreach (var root in ClassTreeBuilder.Build(src)) Tree.Add(root);
-        ApplyNameFilter();
-    }
-
-    private void ApplyNameFilter()
-    {
-        ClassTreeBuilder.Filter(Tree, IsNameFilter ? ClassFilter : "");
-        var n = Tree.Count(t => t.IsVisible);
-        SearchStatus = IsNameFilter && !string.IsNullOrWhiteSpace(ClassFilter)
-            ? $"包树已按「{ClassFilter}」过滤"
-            : "";
-        OnPropertyChanged(nameof(SearchStatus));
-        _ = n;
     }
 
     private void ExpandTo(string type)
@@ -283,6 +390,7 @@ public sealed partial class DexEditorViewModel : ObservableObject
         if (dex is null || !_engine.IsRunning) return;
 
         Busy = true;
+        BusyText = "正在读取 smali…";
         try
         {
             var payload = await _engine.SmaliAsync(dex, type);
@@ -310,6 +418,7 @@ public sealed partial class DexEditorViewModel : ObservableObject
         finally
         {
             Busy = false;
+            BusyText = "";
         }
     }
 
@@ -320,6 +429,7 @@ public sealed partial class DexEditorViewModel : ObservableObject
                   ?? _allClasses.FirstOrDefault(c => c.Type == SelectedClass).Dex;
         if (string.IsNullOrWhiteSpace(dex) || string.IsNullOrWhiteSpace(SelectedClass)) return;
         Busy = true;
+        BusyText = "正在写回 DEX…";
         try
         {
             await _engine.SaveSmaliAsync(dex, SmaliText);
@@ -333,6 +443,7 @@ public sealed partial class DexEditorViewModel : ObservableObject
         finally
         {
             Busy = false;
+            BusyText = "";
         }
     }
 

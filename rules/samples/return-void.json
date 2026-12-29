@@ -1,0 +1,14 @@
+{
+  "id": "sample-return-void",
+  "name": "示例：方法直接返回",
+  "description": "把指定方法体清空为 return-void，适合拦截初始化或上报。",
+  "enabled": false,
+  "match": {
+    "class": "Lcom/example/AdsSdk;",
+    "method": "init",
+    "proto": "(Landroid/content/Context;)V"
+  },
+  "action": {
+    "type": "return-void"
+  }
+}

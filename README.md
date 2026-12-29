@@ -1,6 +1,6 @@
 # apkEditor
 
-Windows 桌面 APK 工具箱。打开 APK、用 smali 编辑 DEX、按「类 + 方法」写规则，以及清单编辑、APKS/XAPK 格式转换。签名和常用选项在「设置」里。
+Windows 桌面 APK 工具箱。打开 APK、用 smali 编辑 DEX、按「类 + 方法」写一键规则。签名和常用选项在「设置」里；清单、格式转换可用，插件界面已经留好，后续再接。
 
 DEX 编辑走 Google smali/baksmali 3.0.9。
 
@@ -17,14 +17,31 @@ DEX 编辑走 Google smali/baksmali 3.0.9。
 dotnet run --project src\ApkEditor.App\ApkEditor.App.csproj -c Release
 ```
 
-第一次会通过 Gradle Wrapper 拉依赖并打出 `engine/build/libs/apk-engine.jar`。
+第一次会通过 Gradle Wrapper 拉发行包和 smali 依赖，并打出 `engine/build/libs/apk-engine.jar`。Wrapper 使用腾讯云 Gradle 镜像，依赖走腾讯云 Maven 镜像。
 
 ## 布局
 
 | 路径 | 作用 |
 |---|---|
 | `src/ApkEditor.App` | WPF 界面 |
-| `src/ApkEditor.Core` | 引擎客户端 |
-| `engine` | Java DEX 引擎 |
+| `src/ApkEditor.Core` | 引擎客户端、规则文件 |
+| `engine` | Java DEX 引擎（打开 APK、反汇编/汇编、套规则、导出） |
+| `rules/samples` | 示例规则 |
 
-规则由用户在界面里创建，保存在 `%AppData%\apkEditor\rules`。
+## 规则
+
+JSON，匹配类和方法，动作包括 `return-true`、`return-void`、`replace-method-body`、`insert-prologue`。
+
+仓库只附带示例规则，用来说明字段怎么写。具体改包规则请自行编写。用户规则保存在 `%AppData%\apkEditor\rules`。
+
+## 格式转换
+
+支持 APKS → XAPK、APKS → APK、XAPK → APK、APK → APKS。
+
+**APK → XAPK** 尚未完成，界面上标了「待完成」，转换按钮不可用。
+
+## 首次签名
+
+第一次启动必须导入个人 Keystore（支持 `.jks`、`.keystore`、`.p12` 和 `.pkcs12`），并填写别名及密码。导入区提供“检测密钥可用性”，会实际读取私钥和证书链。导入后，APK 导出、规则修改后的导出和格式转换都会使用这份 Keystore。签名完成后会自动验签，证书缺失或验证失败时不会生成可交付的输出文件。
+
+Keystore 密码用当前 Windows 用户的 DPAPI 加密后写入 `%AppData%\apkEditor\settings.json`。

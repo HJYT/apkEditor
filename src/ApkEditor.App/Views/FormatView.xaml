@@ -18,8 +18,16 @@
                                     Command="{Binding DataContext.PickSourceCommand, RelativeSource={RelativeSource AncestorType=UserControl}}"
                                     CommandParameter="{Binding}"/>
                             <StackPanel Margin="0,0,16,0">
-                                <TextBlock Text="{Binding Title}" Foreground="{StaticResource Brush.Text}"
-                                           FontSize="16" FontWeight="SemiBold"/>
+                                <StackPanel Orientation="Horizontal">
+                                    <TextBlock Text="{Binding Title}" Foreground="{StaticResource Brush.Text}"
+                                               FontSize="16" FontWeight="SemiBold" VerticalAlignment="Center"/>
+                                    <Border Margin="8,0,0,0" Padding="8,2" CornerRadius="4"
+                                            Background="{StaticResource Brush.AccentDim}" VerticalAlignment="Center"
+                                            Visibility="{Binding Pending, Converter={StaticResource BoolToVis}}">
+                                        <TextBlock Text="待完成" FontSize="11" FontWeight="SemiBold"
+                                                   Foreground="{StaticResource Brush.Accent}"/>
+                                    </Border>
+                                </StackPanel>
                                 <TextBlock Text="{Binding Hint}" Style="{StaticResource Body}" Margin="0,6,0,0"/>
                             </StackPanel>
                         </DockPanel>
@@ -80,7 +88,7 @@
                         <Border Margin="0,10,0,0" Padding="10,8" CornerRadius="8"
                                 Background="#2A1C16" BorderBrush="#5A3A24" BorderThickness="1"
                                 Visibility="{Binding ShowObbWarning, Converter={StaticResource BoolToVis}}">
-                            <TextBlock Text="这份分包里有 OBB。合并成 APK 后 OBB 不会进包，安装后资源会丢。要保留请改用 APK → APKS / XAPK。"
+                            <TextBlock Text="这份分包里有 OBB。合并成 APK 后 OBB 不会进包，安装后资源会丢。要保留请改用 APK → APKS。"
                                        Foreground="#F0C9A0" FontSize="12" TextWrapping="Wrap"/>
                         </Border>
 
@@ -112,7 +120,7 @@
                                       IsChecked="{Binding Compress}" VerticalAlignment="Center"/>
                             <StackPanel Margin="0,0,16,0">
                                 <TextBlock Text="压缩分包" Foreground="{StaticResource Brush.Text}"/>
-                                <TextBlock Text="默认不压缩（STORED），和 APKPure / 下载器导出一致。打开后体积更小、更慢。"
+                                <TextBlock Text="默认不压缩（STORED），和常见分包导出一致。打开后体积更小、更慢。"
                                            Style="{StaticResource Body}" Margin="0,4,0,0"/>
                             </StackPanel>
                         </DockPanel>
@@ -156,7 +164,7 @@
             <ItemsControl ItemsSource="{Binding BundleJobs}" ItemTemplate="{StaticResource JobCard}"/>
 
             <TextBlock Text="APK + OBB" Foreground="{StaticResource Brush.Text}" FontSize="13" FontWeight="SemiBold" Margin="2,8,0,8"/>
-            <TextBlock Text="合并成单个 APK 时 OBB 进不去包内。这里可以把 APK 和 OBB 重新打成 APKS 或 XAPK，路径与下载器 Packager 一致。"
+            <TextBlock Text="合并成单个 APK 时 OBB 进不去包内。这里可以把 APK 和 OBB 重新打成 APKS。APK → XAPK 待完成。"
                        Style="{StaticResource Body}" Margin="2,0,0,10"/>
             <ItemsControl ItemsSource="{Binding LooseJobs}" ItemTemplate="{StaticResource JobCard}"/>
         </StackPanel>

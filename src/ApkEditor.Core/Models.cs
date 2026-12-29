@@ -17,6 +17,11 @@ public sealed class PingInfo
     [JsonPropertyName("smali")] public string Smali { get; set; } = "";
 }
 
+public sealed class SigningCheckResult
+{
+    [JsonPropertyName("signer")] public string Signer { get; set; } = "";
+}
+
 public sealed class ApkInfo
 {
     [JsonPropertyName("path")] public string Path { get; set; } = "";
@@ -210,6 +215,8 @@ public sealed class ExportResult
     [JsonPropertyName("stored")] public int Stored { get; set; }
     [JsonPropertyName("deflated")] public int Deflated { get; set; }
     [JsonPropertyName("soAlign")] public int SoAlign { get; set; }
+    [JsonPropertyName("signed")] public bool Signed { get; set; }
+    [JsonPropertyName("signer")] public string? Signer { get; set; }
 }
 
 public sealed class PatchRule

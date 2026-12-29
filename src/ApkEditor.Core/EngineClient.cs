@@ -36,12 +36,24 @@ public sealed class EngineClient : IAsyncDisposable, IDisposable
 
     public async Task<bool> RestartAsync(string? javaPath = null, string? heap = null, CancellationToken ct = default)
     {
+        if (Volatile.Read(ref _disposed) != 0)
+        {
+            LastError = "引擎客户端已关闭";
+            return false;
+        }
+
         await StopProcessAsync();
         return await StartAsync(javaPath, heap, ct);
     }
 
     public async Task<bool> StartAsync(string? javaPath = null, string? heap = null, CancellationToken ct = default)
     {
+        if (Volatile.Read(ref _disposed) != 0)
+        {
+            LastError = "引擎客户端已关闭";
+            return false;
+        }
+
         if (IsRunning) return true;
         JarPath = FindJar();
         if (JarPath is null)
@@ -80,6 +92,7 @@ public sealed class EngineClient : IAsyncDisposable, IDisposable
             if (!_process.Start())
             {
                 LastError = "无法启动 Java 引擎进程";
+                StopProcess();
                 return false;
             }
             _job.Assign(_process);
@@ -95,7 +108,7 @@ public sealed class EngineClient : IAsyncDisposable, IDisposable
         {
             LastError = "启动引擎失败：" + ex.Message + "（需要本机 Java 17+）";
             Log?.Invoke(LastError);
-            await DisposeAsync();
+            StopProcess();
             return false;
         }
     }
@@ -124,8 +137,11 @@ public sealed class EngineClient : IAsyncDisposable, IDisposable
     public Task<RuleRunResult> ApplyRulesAsync(IEnumerable<PatchRule> rules, CancellationToken ct = default) =>
         CallAsync<RuleRunResult>("apply-rules", new() { ["rules"] = rules }, ct);
 
-    public Task<ExportResult> ExportAsync(string output, bool zipalign = true, CancellationToken ct = default) =>
-        CallAsync<ExportResult>("export", new() { ["out"] = output, ["zipalign"] = zipalign }, ct);
+    public Task<ExportResult> ExportAsync(string output, bool zipalign = true, object? sign = null, CancellationToken ct = default) =>
+        CallAsync<ExportResult>("export", new() { ["out"] = output, ["zipalign"] = zipalign, ["sign"] = sign }, ct);
+
+    public Task<SigningCheckResult> CheckSigningAsync(object sign, CancellationToken ct = default) =>
+        CallAsync<SigningCheckResult>("check-signing", new() { ["sign"] = sign }, ct);
 
     public Task<ManifestPayload> ManifestAsync(bool reload = false, CancellationToken ct = default) =>
         CallAsync<ManifestPayload>("manifest", new() { ["reload"] = reload }, ct);
@@ -184,6 +200,8 @@ public sealed class EngineClient : IAsyncDisposable, IDisposable
 
             var parsed = JsonSerializer.Deserialize<EngineResponse<T>>(responseLine, JsonOptions);
             if (parsed is null) throw new EngineException("引擎返回了无法解析的 JSON");
+            if (parsed.Id != id)
+                throw new EngineException($"引擎返回了不匹配的响应（期望 {id}，收到 {parsed.Id}）");
             if (!parsed.Ok) throw new EngineException(parsed.Error ?? "引擎命令失败");
             if (parsed.Data is null) throw new EngineException("引擎没有返回 data");
             return parsed.Data;
