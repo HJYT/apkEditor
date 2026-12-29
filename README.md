@@ -1,5 +1,7 @@
 # apkEditor
 
+纯ai，零手搓。
+
 Windows 桌面 APK 工具箱。打开 APK、用 smali 编辑 DEX、按「类 + 方法」写一键规则。签名和常用选项在「设置」里；清单、格式转换可用，插件界面已经留好，后续再接。
 
 DEX 编辑走 Google smali/baksmali 3.0.9。
