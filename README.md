@@ -26,6 +26,8 @@ dotnet run --project src\ApkEditor.App\ApkEditor.App.csproj -c Release
 
 第一次会通过 Gradle Wrapper 拉发行包和 smali 依赖，并打出 `engine/build/libs/apk-engine.jar`。Wrapper 使用腾讯云 Gradle 镜像，依赖走腾讯云 Maven 镜像。
 
+也可以在 GitHub 上手动编译：打开仓库的 **Actions** → **Build** → **Run workflow**。完成后在该次运行页面下载 `apkEditor-win-x64`。
+
 ## 布局
 
 | 路径 | 作用 |

@@ -1,0 +1,37 @@
+name: Build
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: windows-latest
+    timeout-minutes: 30
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7.0.1
+
+      - name: Setup .NET 10
+        uses: actions/setup-dotnet@v6.1.0
+        with:
+          dotnet-version: '10.0.x'
+
+      - name: Setup JDK 17
+        uses: actions/setup-java@v6.3.0
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - name: Publish win-x64
+        shell: pwsh
+        run: .\release.ps1
+
+      - name: Upload win-x64 zip
+        uses: actions/upload-artifact@v7.0.2
+        with:
+          name: apkEditor-win-x64
+          path: dist/apkEditor-1.0.0-win-x64.zip
+          if-no-files-found: error
