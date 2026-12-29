@@ -19,6 +19,8 @@ DEX 编辑走 Google smali/baksmali 3.0.9。
 
 ## 编译运行
 
+本机编译：
+
 ```powershell
 .\build.ps1
 dotnet run --project src\ApkEditor.App\ApkEditor.App.csproj -c Release
@@ -26,7 +28,12 @@ dotnet run --project src\ApkEditor.App\ApkEditor.App.csproj -c Release
 
 第一次会通过 Gradle Wrapper 拉发行包和 smali 依赖，并打出 `engine/build/libs/apk-engine.jar`。Wrapper 使用腾讯云 Gradle 镜像，依赖走腾讯云 Maven 镜像。
 
-也可以在 GitHub 上手动编译：打开仓库的 **Actions** → **Build** → **Run workflow**。完成后在该次运行页面下载 `apkEditor-win-x64`。
+也可以在 GitHub Actions 里编译，不必先在本机装 SDK：
+
+1. 打开仓库 **Actions** → **Build** → **Run workflow**
+2. 等这次运行变成绿色
+3. 进入该次运行页面，在底部 **Artifacts** 下载 **apkEditor-win-x64**
+4. 解压后运行 `apkEditor.exe`。这个包自带 .NET 运行时，本机仍需要 JDK 17+
 
 ## 布局
 
