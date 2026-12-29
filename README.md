@@ -8,9 +8,14 @@ DEX 编辑走 Google smali/baksmali 3.0.9。
 
 ## 需要
 
-- Windows 10 1607+
-- .NET 10 SDK
-- JDK 17+（PATH 或 `JAVA_HOME`）
+从本仓库编译运行时：
+
+- 64 位 Windows。发布脚本按 `win-x64` 打包。
+- .NET 10 SDK。界面是 WPF，目标框架是 `net10.0-windows`，需要带 Desktop Runtime 的 SDK。
+- JDK 17 或更高。引擎是 Java 进程，签名校验还要用 JDK 里的 `keytool`。`java.exe` 可从 PATH、`JAVA_HOME` 找到，也可在设置里指定。
+- 第一次编译需要能访问网络：Gradle Wrapper 会从腾讯云镜像拉 Gradle 9.6.1，依赖走腾讯云 Maven 镜像，NuGet 包走默认源。仓库已带 Wrapper，不必另装 Gradle。
+
+如果用 `release.ps1` 打出的自包含包，运行时不必再装 .NET 10，但仍需要 JDK 17+。
 
 ## 编译运行
 
